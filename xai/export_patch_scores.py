@@ -1,7 +1,8 @@
 """Export exact 14x14 patch scores for frozen or fine-tuned models, in the handoff's make_heatmaps.py layout.
 
-Uses only the existing team code shipped in xai_resources/code (preprocessing, token extraction, patch_scores,
-load_finetuned). Writes <output>/<model>/predictions.json, raw *-scores.npy (bias not added) and panel PNGs whose
+Uses the existing team code shipped in xai_resources/code for preprocessing, token extraction and load_finetuned.
+Patch scores follow the team's patch_scores formula but are computed in float64, because DINOv3's large
+scores and bias push float32 rounding past the team check's 1e-5 tolerance on CPU. Writes <output>/<model>/predictions.json, raw *-scores.npy (bias not added) and panel PNGs whose
 first 224x224 pixels are the processed crop, so compare_patch_scores.py can read the result directly.
 
 Usage:
@@ -113,9 +114,19 @@ def score_image(team_code, model, encoder, weight, bias, image_path, device):
         pixels = team_code.train_probe.image_transform(model)(image).unsqueeze(0).to(device)
     with torch.inference_mode(), torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
         tokens = team_code.train_probe.patch_tokens(encoder, model, pixels).float()
-    with torch.inference_mode():
-        scores, logits = team_code.train_probe.patch_scores(tokens, weight, bias)
-    return crop, scores[0].cpu().numpy().astype("float32"), float(logits[0]), float(torch.sigmoid(logits[0]))
+    scores, logit = exact_patch_scores(tokens[0], weight, bias)
+    return crop, scores.astype("float32"), logit, float(1 / (1 + np.exp(-logit)))
+
+
+def exact_patch_scores(tokens, weight, bias):
+    tokens = tokens.detach().cpu().double().numpy()
+    weight = weight.detach().cpu().double().numpy().reshape(768)
+    bias = float(bias)
+    scores = tokens @ weight
+    logit = float(tokens.mean(axis=0) @ weight + bias)
+    if abs(scores.mean() + bias - logit) > 1e-9:
+        raise RuntimeError("Mean patch score plus bias does not reproduce the image logit")
+    return scores.reshape(14, 14), logit
 
 
 def export_model(team_code, args, model, examples, image_root, device, saved_predictions):
