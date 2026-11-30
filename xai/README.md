@@ -60,6 +60,7 @@ Do not commit the DINOv3 weights, the checkpoints or any images. The DINOv3 lice
 | `top_patches.py` | The single patches with the strongest fake and real evidence, shown with context |
 | `model_agreement.py` | How much the three encoders agree on which patches carry the evidence |
 | `deletion_test.py` | Covers the most important patches and checks whether the prediction drops faster than with random patches |
+| `jpeg_control_test.py` | Gives every image the same last JPEG compression and checks whether the detectors rely on the quality difference |
 
 ## Usage
 
@@ -171,6 +172,25 @@ For each image, the patches are sorted by their evidence toward the predicted cl
 If covering the important patches lowers the logit clearly faster than covering random ones, the maps point to regions the model relies on. If both curves fall alike, the evidence is spread over the image.
 
 Options: `--stage`, `--model` (both repeatable), `--max-images` for a quick check, `--fractions`, `--random-repeats`, `--batch-size`, `--device`. Results are appended to `deletion_results.csv` after every image, so an interrupted run continues with `--resume`. `--summarize-only` rebuilds `deletion_summary.md` and `deletion_curves.png/.pdf` from the CSV.
+
+### 8. JPEG control test
+
+Every real photo in the dataset is a JPEG of quality 75, every generated image a JPEG of quality 92. This test checks whether the detectors use that difference. Each image is scored as it is and under two kinds of re-encoding, identically for both classes:
+
+- Full-size (`--full-size-qualities`, default 75): the whole image is saved as JPEG at full resolution and only then resized and cropped. At quality 75 this is exactly the pipeline of the real photos, so generated images get the compression history 92 then 75. If they now look real, the detector relied on the quality difference. This is the most direct test.
+- Crop (`--qualities`, default 75 and 50): the 224x224 model crop is re-encoded, so the last compression the model sees is identical. These crops carry compression traces that neither class had at this scale, so both classes can move toward the decision boundary.
+
+```
+python xai/jpeg_control_test.py --resources data/xai_resources \
+    --examples data/xai_selection/examples.json --only-random-groups \
+    --local-dino data/dinov3-base --output data/jpeg_control
+```
+
+Instead of `--examples`, `--validation-groups N` draws N random same-content groups directly from the validation set, which allows more real photos (`--validation-groups 300` gives 300 real and 1,200 generated images).
+
+The main measure is the AUC between real and generated logits, which needs no threshold. If it stays close to the original, the classes remain separable without the quality difference. If it falls toward 0.5, the detector relied on it. Strong compression also destroys genuine generation artifacts, so a drop at crop quality 50 alone is no proof.
+
+Options: `--qualities`, `--full-size-qualities` (an empty string skips a kind), `--stage`, `--model`, `--max-images`, `--device`, `--resume`, `--summarize-only`. Output: `jpeg_results.csv`, `jpeg_summary.md` (AUC with bootstrap intervals, median logits and their change, share called fake per class, changed decisions, results per source), `jpeg_auc.png/.pdf` and `jpeg_control.png/.pdf`.
 
 ## Reading the results
 
