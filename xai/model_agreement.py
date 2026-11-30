@@ -100,9 +100,9 @@ def per_image_rows(stage_name, stage, top_count, direction):
         image_direction = evidence_direction(direction, prediction["target"])
         other_direction = evidence_direction(direction, stage[MODELS[0]][other_id]["prediction"]["target"])
         for first, second in PAIRS:
-            a = stage[first][image_id]["micrologits"]
-            b = stage[second][image_id]["micrologits"]
-            b_other = stage[second][other_id]["micrologits"]
+            a = stage[first][image_id]["patch_logits"]
+            b = stage[second][image_id]["patch_logits"]
+            b_other = stage[second][other_id]["patch_logits"]
             rows.append({
                 "stage": stage_name, "pair": f"{first}_vs_{second}", "image_id": image_id,
                 "source": prediction["source"], "target": prediction["target"], "direction": image_direction,
@@ -235,7 +235,7 @@ def figure_consensus(stages, image_id, output, top_count, direction):
         outline_axis, count_axis = axes[row, 0], axes[row, 1]
         outline_axis.imshow(crop)
         for offset_index, model in enumerate(MODELS):
-            mask = top_patch_mask(stage[model][image_id]["micrologits"], top_count, image_direction)
+            mask = top_patch_mask(stage[model][image_id]["patch_logits"], top_count, image_direction)
             count += mask
             inset = 1 + 2 * offset_index
             for patch_row, patch_column in zip(*np.nonzero(mask)):

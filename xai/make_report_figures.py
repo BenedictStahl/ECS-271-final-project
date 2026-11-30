@@ -47,7 +47,7 @@ def save(figure, output, name):
 
 
 def fake_patch_fraction(result):
-    return float((result["micrologits"] > 0).mean())
+    return float((result["patch_logits"] > 0).mean())
 
 
 def is_generated(result):
@@ -76,7 +76,7 @@ def figure_patch_vote_means(stages, output):
         axis.xaxis.set_major_formatter(PercentFormatter(1.0))
         axis.set_title(title)
     axes[1].tick_params(labelleft=False)
-    figure.supxlabel("Share of patches with micrologit > 0 (mean per image)", y=-0.06, fontsize=11)
+    figure.supxlabel("Share of patches with patch logit > 0 (mean per image)", y=-0.06, fontsize=11)
     figure.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.09))
     figure.suptitle("After fine-tuning, almost every patch votes for the correct class", fontweight="bold", y=1.03)
     save(figure, output, "fig1_patch_votes_mean")
@@ -110,8 +110,8 @@ def figure_stage_similarity(stages, output):
     correlations = []
     for model in MODELS:
         shared = sorted(set(stages["frozen"][model]) & set(stages["finetuned"][model]))
-        correlations.append([spatial_correlation(stages["frozen"][model][i]["micrologits"],
-                                                 stages["finetuned"][model][i]["micrologits"]) for i in shared])
+        correlations.append([spatial_correlation(stages["frozen"][model][i]["patch_logits"],
+                                                 stages["finetuned"][model][i]["patch_logits"]) for i in shared])
     box = axis.boxplot(correlations, orientation="horizontal", widths=0.5, patch_artist=True, showfliers=False,
                        medianprops={"color": "black"})
     for patch in box["boxes"]:
@@ -186,20 +186,20 @@ def figure_example(stages, image_id, output):
     grid = figure.add_gridspec(len(MODELS), 4, width_ratios=[1, 1, 1, 0.05], wspace=0.08, hspace=0.25)
     for row, model in enumerate(MODELS):
         frozen, finetuned = stages["frozen"][model][image_id], stages["finetuned"][model][image_id]
-        limit = float(np.percentile(np.abs(np.concatenate([frozen["micrologits"].ravel(),
-                                                           finetuned["micrologits"].ravel()])), SCALE_PERCENTILE))
+        limit = float(np.percentile(np.abs(np.concatenate([frozen["patch_logits"].ravel(),
+                                                           finetuned["patch_logits"].ravel()])), SCALE_PERCENTILE))
         photo_axis = figure.add_subplot(grid[row, 0])
         photo_axis.imshow(frozen["crop"])
         photo_axis.set_ylabel(MODEL_NAMES[model], fontsize=12, fontweight="bold")
         map_axes = [figure.add_subplot(grid[row, 1]), figure.add_subplot(grid[row, 2])]
         for axis, (stage, result) in zip(map_axes, [("frozen", frozen), ("finetuned", finetuned)]):
             axis.imshow(result["crop"])
-            image = axis.imshow(upscale(result["micrologits"], result["crop"].size), cmap="bwr",
+            image = axis.imshow(upscale(result["patch_logits"], result["crop"].size), cmap="bwr",
                                 vmin=-limit, vmax=limit, alpha=OVERLAY_ALPHA)
             axis.set_title(f"{STAGE_NAMES[stage]}: P(fake) = {result['prediction']['probability']:.2f}",
                            fontsize=10, fontweight="normal")
         colorbar = figure.colorbar(image, cax=figure.add_subplot(grid[row, 3]))
-        colorbar.set_label("micrologit", fontsize=9)
+        colorbar.set_label("patch logit", fontsize=9)
         for axis in [photo_axis] + map_axes:
             axis.set_xticks([])
             axis.set_yticks([])

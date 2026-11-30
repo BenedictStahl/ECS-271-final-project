@@ -1,4 +1,4 @@
-"""Compare 14x14 patch micrologit maps across encoders, training stages and same-content image groups.
+"""Compare 14x14 patch logit maps across encoders, training stages and same-content image groups.
 
 Each stage folder must contain <model>/predictions.json, the raw 14x14 *-scores.npy files and the
 panel PNGs whose first 224x224 pixels hold the processed crop (the layout make_heatmaps.py writes).
@@ -47,13 +47,13 @@ def load_stage(folder):
         results[model] = {}
         for prediction in predictions:
             scores = np.load(model_folder / prediction["raw_scores"]).astype(np.float64)
-            micrologits = scores + prediction["bias"]
+            patch_logits = scores + prediction["bias"]
             if scores.shape != (14, 14):
                 raise ValueError(f"{model} {prediction['id']}: expected 14x14 scores, got {scores.shape}")
-            if abs(micrologits.mean() - prediction["logit"]) > LOGIT_TOLERANCE:
-                raise ValueError(f"{model} {prediction['id']}: mean micrologit does not match saved logit")
+            if abs(patch_logits.mean() - prediction["logit"]) > LOGIT_TOLERANCE:
+                raise ValueError(f"{model} {prediction['id']}: mean patch logit does not match saved logit")
             crop = Image.open(model_folder / prediction["panel"]).convert("RGB").crop(CROP_BOX_IN_PANEL)
-            results[model][prediction["id"]] = {"prediction": prediction, "micrologits": micrologits, "crop": crop}
+            results[model][prediction["id"]] = {"prediction": prediction, "patch_logits": patch_logits, "crop": crop}
     if not results:
         raise ValueError(f"No model folders found in {folder}")
     return results
@@ -66,26 +66,26 @@ def spatial_correlation(first, second):
     return float(first @ second / denominator) if denominator > 0 else float("nan")
 
 
-def top_patch_share(micrologits):
-    deviations = np.sort(np.abs(micrologits - micrologits.mean()).ravel())
+def top_patch_share(patch_logits):
+    deviations = np.sort(np.abs(patch_logits - patch_logits.mean()).ravel())
     top_count = int(round(TOP_PATCH_SHARE * deviations.size))
     return float(deviations[-top_count:].sum() / deviations.sum())
 
 
 def positional_template(model_results):
-    centered = [r["micrologits"] - r["micrologits"].mean() for r in model_results.values()]
+    centered = [r["patch_logits"] - r["patch_logits"].mean() for r in model_results.values()]
     return np.mean(centered, axis=0)
 
 
 def leave_one_out_positional_consistency(model_results):
-    centered = {i: r["micrologits"] - r["micrologits"].mean() for i, r in model_results.items()}
+    centered = {i: r["patch_logits"] - r["patch_logits"].mean() for i, r in model_results.items()}
     total = np.sum(list(centered.values()), axis=0)
     count = len(centered)
     return float(np.mean([spatial_correlation(c, (total - c) / (count - 1)) for c in centered.values()]))
 
 
 def symmetric_limit(model_results):
-    return float(np.percentile(np.abs(np.stack([r["micrologits"] for r in model_results.values()])),
+    return float(np.percentile(np.abs(np.stack([r["patch_logits"] for r in model_results.values()])),
                                SCALE_PERCENTILE))
 
 
@@ -95,7 +95,7 @@ def upscale(score_map, size):
 
 def draw_overlay(axis, result, limit, title):
     axis.imshow(result["crop"])
-    axis.imshow(upscale(result["micrologits"], result["crop"].size), cmap="bwr",
+    axis.imshow(upscale(result["patch_logits"], result["crop"].size), cmap="bwr",
                 vmin=-limit, vmax=limit, alpha=OVERLAY_ALPHA)
     axis.set_title(title, fontsize=8)
     axis.axis("off")
@@ -125,7 +125,7 @@ def save_image_comparisons(stages, limits, output):
                 draw_overlay(axes[row, column], result, limits[(stage_name, model)],
                              f"{stage_name}: P(fake)={probability:.3f} (±{limits[(stage_name, model)]:.0f})")
         label = "AI-generated" if first_stage[MODELS[0]][image_id]["prediction"]["target"] == 1 else "real"
-        figure.suptitle(f"{short_name(image_id)} | label: {label} | micrologit = score + bias | red = toward fake",
+        figure.suptitle(f"{short_name(image_id)} | label: {label} | patch logit = score + bias | red = toward fake",
                         fontsize=10)
         figure.tight_layout()
         source_folder, file_name = short_name(image_id).rsplit("/", 1)
@@ -172,11 +172,11 @@ def model_statistics(model_results):
         per_source[source] = {
             "images": len(results),
             "mean_probability_fake": float(np.mean([r["prediction"]["probability"] for r in results])),
-            "mean_fraction_fake_patches": float(np.mean([(r["micrologits"] > 0).mean() for r in results])),
+            "mean_fraction_fake_patches": float(np.mean([(r["patch_logits"] > 0).mean() for r in results])),
         }
     return {
         "images": len(model_results),
-        "mean_top_10_percent_patch_share": float(np.mean([top_patch_share(r["micrologits"]) for r in model_results.values()])),
+        "mean_top_10_percent_patch_share": float(np.mean([top_patch_share(r["patch_logits"]) for r in model_results.values()])),
         "positional_consistency": leave_one_out_positional_consistency(model_results),
         "per_source": per_source,
     }
@@ -187,7 +187,7 @@ def cross_model_correlations(stage):
     for index, first in enumerate(MODELS):
         for second in MODELS[index + 1:]:
             shared = sorted(set(stage[first]) & set(stage[second]))
-            values = [spatial_correlation(stage[first][i]["micrologits"], stage[second][i]["micrologits"]) for i in shared]
+            values = [spatial_correlation(stage[first][i]["patch_logits"], stage[second][i]["patch_logits"]) for i in shared]
             correlations[f"{first}_vs_{second}"] = float(np.nanmean(values))
     return correlations
 
@@ -199,22 +199,22 @@ def cross_stage_correlations(stages):
         for second in names[index + 1:]:
             for model in MODELS:
                 shared = sorted(set(stages[first][model]) & set(stages[second][model]))
-                values = [spatial_correlation(stages[first][model][i]["micrologits"],
-                                              stages[second][model][i]["micrologits"]) for i in shared]
+                values = [spatial_correlation(stages[first][model][i]["patch_logits"],
+                                              stages[second][model][i]["patch_logits"]) for i in shared]
                 correlations[f"{model}: {first}_vs_{second}"] = float(np.nanmean(values))
     return correlations
 
 
 def write_summary(stages, output):
     summary = {
-        "note": "Spatial correlations use centered micrologit maps. Few images: treat as examples, not estimates.",
+        "note": "Spatial correlations use centered patch logit maps. Few images: treat as examples, not estimates.",
         "per_stage": {name: {"models": {m: model_statistics(stage[m]) for m in MODELS},
                              "cross_model_spatial_correlation": cross_model_correlations(stage)}
                       for name, stage in stages.items()},
         "cross_stage_spatial_correlation": cross_stage_correlations(stages),
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    lines = ["# Patch micrologit comparison", "", summary["note"], ""]
+    lines = ["# Patch logit comparison", "", summary["note"], ""]
     for name, stage_summary in summary["per_stage"].items():
         lines += [f"## Stage: {name}", "",
                   "| Model | Images | Top 10% patch share | Positional consistency |", "|---|---|---|---|"]
@@ -247,7 +247,7 @@ def main():
         parser.error(f"Output folder already exists, choose a new one: {args.output}")
     stages = {name: load_stage(folder) for name, folder in args.stage}
     groups = content_groups(args.handoff)
-    print("Check passed: every mean micrologit matches its saved logit")
+    print("Check passed: every mean patch logit matches its saved logit")
     args.output.mkdir(parents=True)
     limits = {(name, model): symmetric_limit(stage[model]) for name, stage in stages.items() for model in MODELS}
     save_image_comparisons(stages, limits, args.output)

@@ -1,9 +1,9 @@
 """Show the patches with the strongest fake and real evidence, per model and training stage.
 
-For every image in the exported maps, each of the 196 patches has a micrologit (score + bias). This script ranks
+For every image in the exported maps, each of the 196 patches has a patch logit (score + bias). This script ranks
 all patches of a model and stage and shows the top ones as image crops: the patch itself (outlined) with one
-patch of context on each side. Ranking "absolute" uses the micrologit itself, so patches from confidently
-classified images dominate. Ranking "relative" subtracts the image's mean micrologit first, which shows what
+patch of context on each side. Ranking "absolute" uses the patch logit itself, so patches from confidently
+classified images dominate. Ranking "relative" subtracts the image's mean patch logit first, which shows what
 stands out within its own image. At most --max-per-image patches come from the same image, so one image cannot
 fill a whole row. Every selected patch is also written to a CSV table.
 
@@ -44,13 +44,13 @@ def all_patches(model_results, within):
         target = result["prediction"]["target"]
         if within == "real" and target != 0 or within == "generated" and target != 1:
             continue
-        micrologits = result["micrologits"]
-        image_mean = float(micrologits.mean())
+        patch_logits = result["patch_logits"]
+        image_mean = float(patch_logits.mean())
         for row in range(GRID):
             for column in range(GRID):
-                value = float(micrologits[row, column])
+                value = float(patch_logits[row, column])
                 patches.append({"image_id": image_id, "source": result["prediction"]["source"], "target": target,
-                                "row": row, "column": column, "micrologit": value,
+                                "row": row, "column": column, "patch_logit": value,
                                 "relative": value - image_mean, "crop": result["crop"]})
     return patches
 
@@ -88,7 +88,7 @@ def draw_tile(axis, patch, key, color):
 
 
 def make_figure(stage_name, stage, ranking, within, top, max_per_image, output, table_rows):
-    key = "micrologit" if ranking == "absolute" else "relative"
+    key = "patch_logit" if ranking == "absolute" else "relative"
     figure, axes = plt.subplots(2 * len(MODELS), top, figsize=(1.05 * top + 1.6, 1.35 * 2 * len(MODELS)),
                                 squeeze=False)
     for model_index, model in enumerate(MODELS):
@@ -101,14 +101,14 @@ def make_figure(stage_name, stage, ranking, within, top, max_per_image, output, 
                 table_rows.append({"stage": stage_name, "model": model, "ranking": ranking, "within": within,
                                    "kind": kind, "rank": rank, "image_id": patch["image_id"],
                                    "source": patch["source"], "target": patch["target"], "row": patch["row"],
-                                   "column": patch["column"], "micrologit": round(patch["micrologit"], 4),
+                                   "column": patch["column"], "patch_logit": round(patch["patch_logit"], 4),
                                    "relative_to_image_mean": round(patch["relative"], 4)})
             for empty in range(len(chosen), top):
                 axes[row, empty].axis("off")
             axes[row, 0].set_ylabel(f"{MODEL_NAMES[model]}\n{KIND_LABELS[kind].replace(' evidence', '')}",
                                     fontsize=8, rotation=0, ha="right", va="center", labelpad=8,
                                     color=KIND_COLORS[kind])
-    value_note = "micrologit" if ranking == "absolute" else "micrologit minus its image's mean"
+    value_note = "patch logit" if ranking == "absolute" else "patch logit minus its image's mean"
     images_note = {"all": "all images", "real": "real photos only", "generated": "generated images only"}[within]
     figure.suptitle(f"{STAGE_NAMES.get(stage_name, stage_name)}: patches with the strongest evidence ({ranking} ranking, "
                     f"{images_note})\nOutlined = the patch, shown with one patch of context; number = {value_note}",

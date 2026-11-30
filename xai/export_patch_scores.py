@@ -87,22 +87,22 @@ def load_finetuned_model(team_code, resources, model, device, local_dino):
     return detector.encoder, detector.head.weight.detach().reshape(768).float(), detector.head.bias.detach()[0].float()
 
 
-def colorize(micrologits, limit):
-    enlarged = Image.fromarray(micrologits.astype("float32")).resize((CROP_SIZE, CROP_SIZE), Image.Resampling.BILINEAR)
+def colorize(patch_logits, limit):
+    enlarged = Image.fromarray(patch_logits.astype("float32")).resize((CROP_SIZE, CROP_SIZE), Image.Resampling.BILINEAR)
     normalized = (np.clip(np.asarray(enlarged) / limit, -1, 1) + 1) / 2
     rgb = matplotlib.colormaps["bwr"](normalized)[:, :, :3]
     return Image.fromarray(np.round(rgb * 255).astype("uint8"))
 
 
-def save_panel(path, crop, micrologits, caption):
-    limit = float(np.percentile(np.abs(micrologits), PANEL_SCALE_PERCENTILE)) or 1.0
-    heat = colorize(micrologits, limit)
+def save_panel(path, crop, patch_logits, caption):
+    limit = float(np.percentile(np.abs(patch_logits), PANEL_SCALE_PERCENTILE)) or 1.0
+    heat = colorize(patch_logits, limit)
     panel = Image.new("RGB", PANEL_SIZE, "white")
     panel.paste(crop, (0, 0))
     panel.paste(Image.blend(crop, heat, OVERLAY_ALPHA), (CROP_SIZE, 0))
     panel.paste(heat, (2 * CROP_SIZE, 0))
     ImageDraw.Draw(panel).multiline_text(
-        (4, CROP_SIZE + 4), f"{caption}\ncrop | micrologit overlay | micrologit map (score + bias), scale ±{limit:.1f}",
+        (4, CROP_SIZE + 4), f"{caption}\ncrop | patch logit overlay | patch logit map (score + bias), scale ±{limit:.1f}",
         fill="black")
     panel.save(path)
 
