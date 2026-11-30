@@ -133,3 +133,64 @@ training/evaluation code, all 12 validation histories and locked model selection
 Large image/model transfer archives stay outside Git. All three encoders selected
 four final blocks at encoder LR 1e-5 by seen-validation AUROC. Primary full test
 evaluation remains pending; preparing the handoff does not run test inference.
+
+## Test evaluation and analysis — 29 November
+
+Full test evaluation of the three locked fine-tuned models and three frozen-head
+baselines on all 45,000 held-out images. Ran on Mac MPS, all six model-kinds
+completed cleanly with COMPLETE.json. Results and analysis layer added on top
+of Cameron's evaluation script.
+
+### Key findings
+
+| Model | Seen AUROC | Qwen AUROC | Real FPR (threshold 0.5) |
+|---|---:|---:|---:|
+| DeiT III frozen | 0.9752 | 0.9279 | 6.52% |
+| DeiT III fine-tuned | 0.9990 | 0.9831 | 2.07% |
+| SigLIP 2 frozen | 0.9931 | 0.9620 | 4.64% |
+| **SigLIP 2 fine-tuned** | **0.9993** | **0.9991** | **0.51%** |
+| DINOv3 frozen | 0.9957 | 0.9486 | 3.95% |
+| DINOv3 fine-tuned | 0.9999 | 0.9970 | 0.55% |
+
+- Fine-tuning helped every encoder, with the largest gains on the held-out Qwen generator.
+- SigLIP 2 fine-tuned is the strongest model: Qwen AUROC within the CI of seen generators, 0.51% real false positive rate.
+- DeiT III fine-tuned retains a Qwen gap (misses 15.7% of Qwen fakes at threshold 0.5).
+- Validation-to-test AUROC gaps are all under 0.0015, so the selected models did not overfit the validation set.
+- The JPEG-75 vs JPEG-92 compression mismatch between real and generated images is unresolved and may inflate scores.
+
+### Running the analysis
+
+Install the analysis requirements on top of the training environment:
+
+```
+.\.venv\Scripts\python.exe -m pip install -r requirements-analysis.txt
+```
+
+Then run the scripts in order from the repo root:
+
+```
+python analysis/01_tables.py
+python analysis/02_bootstrap_cis.py
+python analysis/03_figures.py
+python analysis/04_validation_grid.py
+python analysis/05_val_vs_test.py
+python analysis/06_fpr_chart.py
+python analysis/07_roc_curves.py
+```
+
+Outputs are written to `analysis/outputs/`:
+- `tables/` — AUROC, balanced accuracy, FPR, per-generator AUROC, val vs test (CSV).
+- `bootstrap/cis.json` — 95% confidence intervals for AUROC and balanced accuracy, grouped by content_group_id, 1000 iterations.
+- `figures/` — nine PNG figures covering per-generator AUROC, Qwen transfer, fine-tuning effect, confusion matrices, FPR, ROC curves on Qwen, and the validation-grid sweep.
+
+### Entry points
+
+| Script | Purpose |
+|---|---|
+| `analysis/01_tables.py` | Headline AUROC, balanced accuracy, FPR, per-generator AUROC tables |
+| `analysis/02_bootstrap_cis.py` | 95% CIs via content-family grouped bootstrap |
+| `analysis/03_figures.py` | Per-generator bars, Qwen scatter, fine-tuned vs frozen, confusion matrices, AUROC with CIs |
+| `analysis/04_validation_grid.py` | Hyperparameter sweep figure (configs A/B/C/D × 3 encoders) |
+| `analysis/05_val_vs_test.py` | Validation vs test gap check per selected model |
+| `analysis/06_fpr_chart.py` | Real false positive rate bar chart |
+| `analysis/07_roc_curves.py` | ROC curves on held-out Qwen for the three fine-tuned models |
