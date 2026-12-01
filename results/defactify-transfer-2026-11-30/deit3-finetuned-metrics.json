@@ -1,0 +1,148 @@
+{
+  "model": "deit3",
+  "kind": "finetuned",
+  "n": 44996,
+  "seconds": 161.30157219991088,
+  "metrics": {
+    "all_generators": {
+      "n": 44996,
+      "balanced_accuracy": 0.8447978806628262,
+      "auroc": 0.9605191504871631,
+      "real_false_positive_rate": 0.020666666666666667,
+      "confusion_matrix_real_fake": [
+        [
+          7345,
+          155
+        ],
+        [
+          10864,
+          26632
+        ]
+      ],
+      "logit_auroc": 0.96054035808264
+    },
+    "dalle3": {
+      "n": 15000,
+      "balanced_accuracy": 0.7636,
+      "auroc": 0.9349754666666666,
+      "real_false_positive_rate": 0.020666666666666667,
+      "confusion_matrix_real_fake": [
+        [
+          7345,
+          155
+        ],
+        [
+          3391,
+          4109
+        ]
+      ],
+      "logit_auroc": 0.9349780266666666
+    },
+    "midjourney": {
+      "n": 14996,
+      "balanced_accuracy": 0.7932952685876912,
+      "auroc": 0.9478903859836357,
+      "real_false_positive_rate": 0.020666666666666667,
+      "confusion_matrix_real_fake": [
+        [
+          7345,
+          155
+        ],
+        [
+          2944,
+          4552
+        ]
+      ],
+      "logit_auroc": 0.9478937922447529
+    },
+    "sd21": {
+      "n": 15000,
+      "balanced_accuracy": 0.8027333333333333,
+      "auroc": 0.9436892355555555,
+      "real_false_positive_rate": 0.020666666666666667,
+      "confusion_matrix_real_fake": [
+        [
+          7345,
+          155
+        ],
+        [
+          2804,
+          4696
+        ]
+      ],
+      "logit_auroc": 0.9437015555555555
+    },
+    "sd3": {
+      "n": 15000,
+      "balanced_accuracy": 0.9290666666666667,
+      "auroc": 0.9863300711111112,
+      "real_false_positive_rate": 0.020666666666666667,
+      "confusion_matrix_real_fake": [
+        [
+          7345,
+          155
+        ],
+        [
+          909,
+          6591
+        ]
+      ],
+      "logit_auroc": 0.9863731911111112
+    },
+    "sdxl": {
+      "n": 15000,
+      "balanced_accuracy": 0.9352666666666667,
+      "auroc": 0.9897038577777777,
+      "real_false_positive_rate": 0.020666666666666667,
+      "confusion_matrix_real_fake": [
+        [
+          7345,
+          155
+        ],
+        [
+          816,
+          6684
+        ]
+      ],
+      "logit_auroc": 0.98974848
+    }
+  },
+  "checkpoint_selection": {
+    "configuration": "C",
+    "recipe": {
+      "name": "grid_C_last4_lr1e-05",
+      "unfrozen_blocks": 4,
+      "encoder_lr": 1e-05,
+      "head_lr": 0.0001,
+      "weight_decay": 0.01,
+      "batch_size": 32,
+      "epochs": 5,
+      "patience": 2,
+      "warmup_fraction": 0.05,
+      "gradient_clip": 1.0,
+      "seed": 42,
+      "augmentation_views": 1,
+      "selection_metric": "seen_validation_auroc",
+      "threshold": 0.5
+    },
+    "epoch": 5,
+    "validation": {
+      "n": 7500,
+      "balanced_accuracy": 0.973,
+      "auroc": 0.9984782222222223,
+      "real_false_positive_rate": 0.048,
+      "confusion_matrix_real_fake": [
+        [
+          1428,
+          72
+        ],
+        [
+          36,
+          5964
+        ]
+      ]
+    },
+    "original_checkpoint_sha256": "bacbc496ca2f3beffbbad807b3f2cdd4b9bf0dbeda690d74494082a90ae01829"
+  },
+  "uncertainty": "Rows share reference/content families. Use grouped resampling for confidence intervals; do not treat all rows as independent."
+}

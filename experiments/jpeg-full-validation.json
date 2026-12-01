@@ -1,0 +1,144 @@
+{
+  "status": "completed",
+  "format_version": 1,
+  "base_main_commit": "89c25c37ef5c60886bdd72e4da04882984224d42",
+  "resources": "../XAI_handoff_2026-11-29/xai_resources",
+  "resource_sha256": {
+    "manifest.json": "2e688d1e44694af11dc3645c2f97bd8e305e6bb8eddb8cd8587bf9fdf94c9b92",
+    "CHECK_RESULTS.json": "541e4a902979ea6f087099ad2cd587209574c989be94e99767f6d85243ce75bf",
+    "SHA256SUMS.txt": "6ab41b75988bbaadec3ed22a2d48047308ca44af4fa704d107780ee92e35cb70",
+    "validation/predictions.csv": "cde4998548af04a9b5ba6d6ceece3caadd04240910b373a05ed53083c87aa24b",
+    "validation/index.jsonl": "ef22cd4b84516e7013cb3bd8701cf5b0f8b0b17ead6758a4b38c75ceeaa60d3f",
+    "checkpoints/selected_models.json": "dc29014f116d5c6a31362115ec8f35b45112a00ad0436c5815f76aba4d5cb582",
+    "checkpoints/handoff.json": "a04238a850c3008ec0b3b4ef6930c8bb23d98e454f13f4c47ba817b55047c2ec",
+    "checkpoints/deit3-finetuned.pt": "768b9bb15ecf62f85d28d6f53ce80ad1e2515707d4069f79d7c81b0b7b0d953c",
+    "frozen_heads/deit3/linear_head.npz": "f8778dcd70621a750dbfe783be01513883a7128da33e66d6e739ee017a3e8416",
+    "checkpoints/siglip2-finetuned.pt": "98f4f0a613625f6ed51ff41a07413f259164471dbc17d06644cfe4781d9c6fa3",
+    "frozen_heads/siglip2/linear_head.npz": "319a070aabfc4a5c5efbe95e3bc2921e2d6c3d31c1578f395074dc8805dd7e7e",
+    "checkpoints/dinov3-finetuned.pt": "269affddc78689c35a4ed13652e4c586049cca23bb181442f10554fae86d314f",
+    "frozen_heads/dinov3/linear_head.npz": "1509bf18259e3eb5e7dd07815ce2de6778eec1772ad33e1560e0b1d24e462a5d"
+  },
+  "approved_manifest": "data/replacement-holdouts-2026-11-25/holdout-qwen_image_2_1.json",
+  "approved_manifest_sha256": "7c5872f87928667f061372dab488e2d4b0097ff7a349e52ac9dd7ad5ab18725d",
+  "approved_index_sha256": "cb0055145d1ffe604f9c31a8eff78de34f0192282082abd7eee0abec88d1fec3",
+  "review_sha256": "c4524debc6f08b182d0759ce2c28e47a6b0e4963ac08ae454c1812ffb3d451b6",
+  "cohort": {
+    "split": "validation",
+    "images": 7500,
+    "reference_groups": 1500,
+    "content_groups": 1499,
+    "source_counts": {
+      "flux3": 1500,
+      "mage_flow": 1500,
+      "real": 1500,
+      "sdxl_turbo": 1500,
+      "z_image_turbo": 1500
+    },
+    "forbidden_sources": [
+      "qwen_image_2_1"
+    ]
+  },
+  "models": [
+    "deit3",
+    "siglip2",
+    "dinov3"
+  ],
+  "stages": [
+    "frozen",
+    "finetuned"
+  ],
+  "conditions": [
+    {
+      "name": "original",
+      "operation": "unchanged_preprocessing"
+    },
+    {
+      "name": "full_jpeg75",
+      "location": "native_oriented_rgb_before_resize_crop",
+      "quality": 75
+    },
+    {
+      "name": "crop_jpeg75",
+      "location": "after_crop224_before_normalization",
+      "quality": 75
+    },
+    {
+      "name": "crop_jpeg50",
+      "location": "after_crop224_before_normalization",
+      "quality": 50
+    }
+  ],
+  "jpeg": {
+    "subsampling": 2,
+    "optimize": false,
+    "progressive": false,
+    "independent_branches": true,
+    "in_memory_only": true
+  },
+  "classification": {
+    "logit_threshold": 0,
+    "probability_threshold": 0.5
+  },
+  "metrics": {
+    "primary": "logit_auroc",
+    "additional": [
+      "probability_auroc",
+      "balanced_accuracy",
+      "real_fpr",
+      "fake_tpr",
+      "confusion_counts",
+      "paired_decision_flips",
+      "median_logit_change"
+    ]
+  },
+  "bootstrap": {
+    "draws": 2000,
+    "seed": 42,
+    "unit": "content_group_id",
+    "paired_across_conditions_and_models": true,
+    "interval": "percentile_95",
+    "multiplicity_adjusted": false
+  },
+  "execution": {
+    "authorized": true,
+    "gpus": [
+      0,
+      1
+    ],
+    "max_processes_per_gpu": 1,
+    "batch_size": 32,
+    "cpu_threads_per_process": 4,
+    "precision": "cuda_fp16_encoder_fp32_head",
+    "queue": [
+      "deit3-frozen",
+      "siglip2-frozen",
+      "dinov3-frozen",
+      "deit3-finetuned",
+      "siglip2-finetuned",
+      "dinov3-finetuned"
+    ],
+    "expected_prediction_rows": 180000,
+    "cuda_original_probability_max_abs_tolerance": 0.002,
+    "new_output_required": true,
+    "resume": false,
+    "output": "data/runs/jpeg-full-validation-2026-11-30"
+  },
+  "interpretation": "Secondary robustness analysis informed by subset results; not proof of compression independence or causal shortcut reliance",
+  "base_sha256": {
+    "data/models/deit3/config.json": "399bb56a361c528d560d53c8d8ff964d3791717236672806ace2afd9717ac06b",
+    "data/models/deit3/model.safetensors": "408c1eb6cef049d90ee2615a6df47a879385be42e69763e290ddafc23daeb84b",
+    "data/models/siglip2/config.json": "fe8b5fe6d5734360678fd71c11c21e1ea3364bd8598d34295d9206335973ffd7",
+    "data/models/siglip2/model.safetensors": "612923381c76ec5a9bed335d1c48827e3f2e506ac31b044b63b2031fadee6a0b",
+    "data/models/dinov3/config.json": "3c9cc418f4622fd6d5587fd142b6f3cba0ba6a69f67ced907d8b7f26118451ec",
+    "data/models/dinov3/LICENSE.md": "25d122eb8f5b880fd23c736fb6ea8018ee45c12237e00b8a86d14c653904999e",
+    "data/models/dinov3/MANIFEST.json": "29ef1bbf730cb87eb9d063912f943217692a38c62fbe17379ca1b80c4d96eb2f",
+    "data/models/dinov3/model.safetensors": "9a21ac3df0c63839d62612dda6f454d816c25611cc7a52966ed5a5a94921dc8b"
+  },
+  "completed_run": "data/runs/jpeg-full-validation-2026-11-30",
+  "completion_record": {
+    "status": "complete",
+    "images": 7500,
+    "predictions": 180000,
+    "finished_utc": "2026-12-01T02:40:01.281787+00:00"
+  }
+}

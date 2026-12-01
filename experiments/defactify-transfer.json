@@ -1,0 +1,99 @@
+{
+  "status": "completed",
+  "execution_authorized": false,
+  "dataset": {
+    "repository": "Rajarshi-Roy-research/Defactify_Image_Dataset",
+    "revision": "1c3b714c9691eb6dd11c2c1e92eab1ac29584fa0",
+    "data_directory": "data/hf/hub/datasets--Rajarshi-Roy-research--Defactify_Image_Dataset/snapshots/1c3b714c9691eb6dd11c2c1e92eab1ac29584fa0/data",
+    "split": "test",
+    "shards": [
+      "test-00000-of-00008.parquet",
+      "test-00001-of-00008.parquet",
+      "test-00002-of-00008.parquet",
+      "test-00003-of-00008.parquet",
+      "test-00004-of-00008.parquet",
+      "test-00005-of-00008.parquet",
+      "test-00006-of-00008.parquet",
+      "test-00007-of-00008.parquet"
+    ],
+    "published_rows": 45000,
+    "source_names": [
+      "real",
+      "sd21",
+      "sdxl",
+      "sd3",
+      "dalle3",
+      "midjourney"
+    ],
+    "source_label_column": "Label_B",
+    "binary_label_column": "Label_A"
+  },
+  "models": [
+    "deit3",
+    "siglip2",
+    "dinov3"
+  ],
+  "variants": [
+    "frozen",
+    "finetuned"
+  ],
+  "selection": "Existing replacement-validation selected models; no new selection",
+  "conditions": [
+    "original"
+  ],
+  "threshold": {
+    "logit": 0,
+    "probability": 0.5
+  },
+  "primary_cohort": "Audit-eligible published test rows after deterministic duplicate and actual fitting/selection overlap rules",
+  "primary_count": 44996,
+  "eligibility_status": "ready_for_locked_evaluation_with_disclosed_caption_uncertainty",
+  "reference_assignment": "Never infer parent from shuffled row adjacency; audit captions/reference map and disclose unresolved ambiguities",
+  "uncertainty": {
+    "draws": 2000,
+    "seed": 42,
+    "unit": "audit_bound_reference_or_conservative_content_family",
+    "paired_across_models": true,
+    "interval": "percentile_95",
+    "implementation": "Existing analysis/2_bootstrap_cis.py --defactify; AUROC/BA intervals and paired variant changes"
+  },
+  "execution": {
+    "max_processes_per_gpu": 1,
+    "gpus": [
+      0,
+      1
+    ],
+    "batch_size": 32,
+    "workers_per_process": 2,
+    "max_published_views": 270000
+  },
+  "excluded_scope": [
+    "training",
+    "new JPEG controls",
+    "new hyperparameter search",
+    "threshold optimization",
+    "replacement test rerun"
+  ],
+  "source_selection_file": "results/finetuning-grid-2026-11-27/selected_models.json",
+  "scoring": "Reuse evaluate_handoff.py: float64 NumPy frozen head, unchanged fine-tuned forward, probability >= 0.5",
+  "headline_auroc": "probability",
+  "supplementary_auroc": "logit",
+  "caption_policy": "Informational flags only; no automatic exclusions or review gate. Existing real-photo review evidence retained; unknown synthetic references disclosed.",
+  "audit_file": "data/defactify-transfer-audit.json",
+  "audit_sha256": "1cbca4733c34f622fe1cd58c59bb8c4454af07627b75aefddef9b7d12eb9b7dd",
+  "eligible_source_counts": {
+    "midjourney": 7496,
+    "real": 7500,
+    "sd21": 7500,
+    "sdxl": 7500,
+    "sd3": 7500,
+    "dalle3": 7500
+  },
+  "completed_run": "data/runs/defactify-transfer-2026-11-30",
+  "completion_record": {
+    "images": 44996,
+    "model_variants": 6,
+    "predictions": 269976,
+    "finished_utc": "2026-12-01T04:24:40.258316+00:00"
+  }
+}

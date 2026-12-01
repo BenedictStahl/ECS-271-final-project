@@ -194,3 +194,13 @@ Outputs are written to `analysis/outputs/`:
 | `analysis/05_val_vs_test.py` | Validation vs test gap check per selected model |
 | `analysis/06_fpr_chart.py` | Real false positive rate bar chart |
 | `analysis/07_roc_curves.py` | ROC curves on held-out Qwen for the three fine-tuned models |
+## Additional evaluations completed — 30 November 2026
+
+Original Defactify transfer evaluation and the full-validation four-condition JPEG
+check are complete for all six frozen/fine-tuned variants. See
+[results and limitations](docs/TRANSFER_RESULTS_2026-11-30.md),
+[Defactify commands](docs/DEFACTIFY_EVALUATION_PLAN.md), and
+[JPEG protocol](docs/JPEG_FULL_VALIDATION_PLAN.md). Compact metrics and confidence
+intervals are tracked under results/. Raw predictions/images/model weights remain
+outside Git and are transferred separately. Earlier live/not-run statements in
+this README are historical; the linked completion records describe current status.

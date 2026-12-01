@@ -1,0 +1,38 @@
+{
+  "format_version": 1,
+  "dataset_revision": "1c3b714c9691eb6dd11c2c1e92eab1ac29584fa0",
+  "status": "audited_not_scored",
+  "replacement_index_sha256": "cb0055145d1ffe604f9c31a8eff78de34f0192282082abd7eee0abec88d1fec3",
+  "replacement_manifest_sha256": "7c5872f87928667f061372dab488e2d4b0097ff7a349e52ac9dd7ad5ab18725d",
+  "shards": {
+    "test-00000-of-00008.parquet": "f4fe57e74c65427c283b3b38eccf58af4ef4cf286f63e0d11dc27f4e181e22fd",
+    "test-00001-of-00008.parquet": "f4c1251e38016d94113f6af0c9511c59c713523e322f36b3b45951f29e18e15f",
+    "test-00002-of-00008.parquet": "5d7012833cee948273bfd5c44c2a9870c672c826e1332f40b596137696bd26b2",
+    "test-00003-of-00008.parquet": "856ceb7376e7991b2b1cc9bdc0969d362278f3f3a9f24fc47e0677f0391a3ff6",
+    "test-00004-of-00008.parquet": "1e2789a0dd374bcb1cc6508528efde8ea5bca73b318c57b17c8260cacd1d8282",
+    "test-00005-of-00008.parquet": "a5422b46c161936f45deb6d02eafc7586ea73c3348a794d41d30868a674a5506",
+    "test-00006-of-00008.parquet": "7c86cc01169cb902bd67879e68cf965c459857bbd6573e2d6ed62b1b188fcae3",
+    "test-00007-of-00008.parquet": "17f818835f5e0e006a08043f1811e33c3ce14e2965e78ba178a549db8e38dd7f"
+  },
+  "published_counts": {
+    "midjourney": 7500,
+    "real": 7500,
+    "sd21": 7500,
+    "sdxl": 7500,
+    "sd3": 7500,
+    "dalle3": 7500
+  },
+  "eligible_counts": {
+    "midjourney": 7496,
+    "real": 7500,
+    "sd21": 7500,
+    "sdxl": 7500,
+    "sd3": 7500,
+    "dalle3": 7500
+  },
+  "informational_caption_flags": 1050,
+  "exclusion_counts": {
+    "within_test_duplicate": 4
+  },
+  "grouping": "Conservative stripped-caption families; unknown synthetic parents are not fabricated. Exact duplicates deduplicated by decoded pixels."
+}
