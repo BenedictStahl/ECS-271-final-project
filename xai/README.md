@@ -63,6 +63,7 @@ Do not commit the DINOv3 weights, the checkpoints or any images. The DINOv3 lice
 | `jpeg_control_test.py` | Gives every image the same last JPEG compression and checks whether the detectors rely on the quality difference |
 | `verify_forward.py` | Checks on the logit scale that the XAI pipeline reproduces the team's own forward pass and saved predictions |
 | `check_jpeg_quality.py` | Estimates the JPEG quality and chroma subsampling of every validation image from its quantization tables |
+| `shuffle_test.py` | Shuffles the 196 patches of each crop and checks whether real and generated images stay separable |
 | `handoff_statistics.py` | Statistics of the first frozen maps (Experiment 2): colour-scale clipping, fake-patch share vs P(fake), concentration with a noise reference, position-corrected example maps |
 
 ## Usage
@@ -107,7 +108,7 @@ python xai/compare_patch_scores.py --handoff data/xai_selection \
 
 `--handoff` is the folder that contains `examples.json`. The script also accepts the original handoff folder and its `make_heatmaps.py` output.
 
-Output: `per_image/` (all models and stages for one image), `same_content_groups/` (one caption, five sources, three models) and `summary.md` / `summary.json` with:
+`--only-random-groups` restricts everything to the randomly sampled groups. Output: `per_image/` (all models and stages for one image), `same_content_groups/` (one caption, five sources, three models) and `summary.md` / `summary.json` with:
 
 - share of patches voting fake, per source
 - top 10% patch share: how concentrated the evidence is
@@ -132,7 +133,7 @@ python xai/make_report_figures.py --resources data/xai_resources \
 | `fig4_validation_errors` | False positives and false negatives on the whole validation set |
 | `fig5_example_<image>` | Image, frozen map and fine-tuned map for all three models |
 
-`--only-random-groups` affects figures 1 to 3. Figure 4 always uses all validation images. Without `--example-id`, figure 5 shows one false positive, one false negative and one random image. Add `--example-id <id>` (repeatable) for specific images.
+`--only-random-groups` affects figures 1 to 3. Figure 4 shows error rates within each class on all validation images. Without `--example-id`, figure 5 shows one false positive, one false negative and one random image. Add `--example-id <id>` (repeatable) for specific images.
 
 ### 5. Strongest patches
 
@@ -183,7 +184,7 @@ Options: `--stage`, `--model` (both repeatable), `--max-images` for a quick chec
 Every real photo in the dataset is a JPEG of quality 75, every generated image a JPEG of quality 92. This test checks whether the detectors use that difference. Each image is scored as it is and under two kinds of re-encoding, identically for both classes:
 
 - Full-size (`--full-size-qualities`, default 75): the whole image is saved as JPEG at full resolution and only then resized and cropped. At quality 75 this is exactly the pipeline of the real photos, so generated images get the compression history 92 then 75. If they now look real, the detector relied on the quality difference. This is the most direct test.
-- Crop (`--qualities`, default 75 and 50): the 224x224 model crop is re-encoded, so the last compression the model sees is identical. These crops carry compression traces that neither class had at this scale, so both classes can move toward the decision boundary.
+- Crop (`--qualities`, default 75 and 50): the 224x224 model crop is re-encoded, so the last compression the model sees is identical. Training augmented a third of the crops with JPEG quality 60 to 95, so quality 75 is inside the training range and quality 50 below it. Both classes can move toward the decision boundary.
 
 ```
 python xai/jpeg_control_test.py --resources data/xai_resources \
@@ -193,7 +194,7 @@ python xai/jpeg_control_test.py --resources data/xai_resources \
 
 Instead of `--examples`, `--validation-groups N` draws N random same-content groups directly from the validation set, which allows more real photos (`--validation-groups 300` gives 300 real and 1,200 generated images).
 
-The main measure is the AUC between real and generated logits, which needs no threshold. If it stays close to the original, the classes remain separable without the quality difference. If it falls toward 0.5, the detector relied on it. Strong compression also destroys genuine generation artifacts, so a drop at crop quality 50 alone is no proof.
+Run it on all 1,500 groups (`--validation-groups 1500`) for the headline numbers: a 300-group sample can be noticeably easier or harder than the full validation set. The main measure is the AUC between real and generated logits, which needs no threshold. If it stays close to the original, the classes remain separable without the quality difference. If it falls toward 0.5, the detector relied on it. Strong compression also destroys genuine generation artifacts, so a drop at crop quality 50 alone is no proof.
 
 Options: `--qualities`, `--full-size-qualities` (an empty string skips a kind), `--stage`, `--model`, `--max-images`, `--device`, `--resume`, `--summarize-only`. Output: `jpeg_results.csv`, `jpeg_summary.md` (AUC with bootstrap intervals, median logits and their change, share called fake per class, changed decisions, results per source), `jpeg_auc.png/.pdf` and `jpeg_control.png/.pdf`.
 
@@ -218,10 +219,23 @@ python xai/handoff_statistics.py --stage <handoff>/verified_examples --output da
     --example-id replacement:validation/real/00440.jpg
 ```
 
+### 12. Patch shuffle test
+
+```
+python xai/shuffle_test.py --resources data/xai_resources --validation-groups 300 \
+    --local-dino data/dinov3-base --output data/shuffle_test
+```
+
+Every image is scored as it is and with the 196 patches of its crop in three random orders. Shuffling keeps each patch's content but destroys objects and layout. If the AUC stays near the original, the evidence sits in single patches.
+
 ## Reading the results
 
 - A patch logit belongs to one model and one stage. Its scale differs a lot between models (DINOv3 values are much larger), so compare shares, ranks and correlations, not raw values across models.
 - The maps show where the linear head finds evidence in the final tokens. Each token has already mixed information from the whole image through attention, so a red patch is not proof that the pixels in that patch alone caused the decision. The deletion test checks this directly.
-- The top 10% patch share has a noise reference: pure Gaussian noise gives about 0.26, a flat map 0.10.
+- The top 10% patch share describes the value distribution of a map, not where the strong patches lie. Pure Gaussian noise gives about 0.26, but so does a map with one bright block of neighbouring patches. It says nothing about local against global evidence. The patch shuffle test does.
+- The share of fake-voting patches follows the confidence: with image logits around ±30 almost every token has the same sign, partly because attention spreads information over the image.
+- Error counts depend on the class ratio (1,500 real, 6,000 generated). Compare error rates within each class.
+- Training augmented a third of the crops with JPEG quality 60 to 95 and another third with blur, for both classes, for the fine-tuned encoders and the frozen heads alike.
+- Configuration and epoch of the fine-tuned models were chosen on validation AUROC, so validation results slightly favour them.
 - The number of selected images is small. Treat single images as examples and the summaries as estimates with uncertainty.
 - Real photos are saved with JPEG quality 75 and generated images with quality 92. Part of what the detectors use may be this compression difference rather than generation artifacts.

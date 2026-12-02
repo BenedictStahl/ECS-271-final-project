@@ -268,6 +268,23 @@ def flip_shares(rows, fraction):
     return {key: float(np.mean(values)) for key, values in flipped.items()}
 
 
+def targeted_flip_counts(rows, fraction):
+    counts = defaultdict(lambda: [0, 0])
+    for row in rows:
+        if row["fraction"] == fraction and row["order"] == "targeted":
+            entry = counts[(row["stage"], row["model"], row["fill"], int(row["target"]))]
+            entry[0] += int(row["signed_logit"] < 0)
+            entry[1] += 1
+    return counts
+
+
+def clopper_pearson(successes, trials):
+    from scipy.stats import beta
+    low = 0.0 if successes == 0 else float(beta.ppf(0.025, successes, trials - successes + 1))
+    high = 1.0 if successes == trials else float(beta.ppf(0.975, successes + 1, trials - successes))
+    return low, high
+
+
 def write_summary(rows, curves, output):
     images = defaultdict(set)
     for row in rows:
@@ -311,7 +328,8 @@ def per_image_section(rows):
              "gap is random minus targeted. Positive = covering the marked patches hurts more than covering random "
              f"ones. Only images whose original logit toward the prediction is above {MINIMUM_START_LOGIT} are used, "
              "because the curves divide by it. Intervals: 95% bootstrap of the median, resampling whole "
-             f"same-content groups ({BOOTSTRAP_SAMPLES} draws).", "",
+             f"same-content groups ({BOOTSTRAP_SAMPLES} draws). With only about 20 groups such intervals tend to be "
+             "too narrow, and there are 36 of them without correction for multiple comparisons.", "",
              "| Stage | Model | Fill | Images | Median gap | 95% interval | Share with gap > 0 |", "|---|---|---|---|---|---|---|"]
     for stage in STAGES:
         for model in MODELS:
@@ -326,17 +344,26 @@ def per_image_section(rows):
                     lines.append(f"| {stage} | {model} | {fill}, {label} | {len(keys)} | {np.median(values):+.2f} | "
                                  f"{low:+.2f} to {high:+.2f} | {np.mean(values > 0):.0%} |")
     lines += ["", "## Decisions flipped at 50% covered, by true class", "",
-              "| Stage | Model | Fill | Real photos flipped, targeted / random | Generated flipped, targeted / random |",
-              "|---|---|---|---|---|"]
+              "Targeted share with its count and an exact 95% Clopper-Pearson interval (images treated as independent), "
+              "then the share for random covering. These are many comparisons on few images, so single intervals "
+              "should not be read as tests.", "",
+              "| Stage | Model | Fill | Real photos flipped: targeted [95% CI] / random | "
+              "Generated flipped: targeted [95% CI] / random |", "|---|---|---|---|---|"]
     shares = flip_shares(rows, 0.5)
+    counts = targeted_flip_counts(rows, 0.5)
     for stage in STAGES:
         for model in MODELS:
             for fill in FILLS:
                 cells = []
                 for target in [0, 1]:
-                    targeted = shares.get((stage, model, fill, target, "targeted"))
+                    key = (stage, model, fill, target)
+                    if key not in counts:
+                        cells.append("n/a")
+                        continue
+                    flipped, total = counts[key]
+                    low, high = clopper_pearson(flipped, total)
                     random = shares.get((stage, model, fill, target, "random"))
-                    cells.append("n/a" if targeted is None else f"{targeted:.0%} / {random:.0%}")
+                    cells.append(f"{flipped}/{total} = {flipped / total:.0%} [{low:.0%}, {high:.0%}] / {random:.0%}")
                 if cells != ["n/a", "n/a"]:
                     lines.append(f"| {stage} | {model} | {fill} | {cells[0]} | {cells[1]} |")
     return lines

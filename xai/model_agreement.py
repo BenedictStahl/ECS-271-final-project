@@ -39,6 +39,7 @@ MODEL_NAMES = {"deit3": "DeiT III", "siglip2": "SigLIP 2", "dinov3": "DINOv3"}
 MODEL_COLORS = {"deit3": "#E69F00", "siglip2": "#009E73", "dinov3": "#CC79A7"}
 STAGE_NAMES = {"frozen": "Frozen", "finetuned": "Fine-tuned"}
 PAIRS = list(combinations(MODELS, 2))
+BOOTSTRAP_SAMPLES = 2000
 GRID = 14
 PATCH = 16
 
@@ -119,13 +120,35 @@ def per_image_rows(stage_name, stage, top_count, direction):
     return rows
 
 
+def group_of(image_id):
+    return Path(image_id.rsplit("/", 1)[-1]).stem
+
+
+def grouped_mean_interval(values, groups, seed=0):
+    members = {}
+    for index, group in enumerate(groups):
+        members.setdefault(group, []).append(index)
+    names = sorted(members)
+    generator = np.random.default_rng(seed)
+    means = [values[np.concatenate([members[names[d]] for d in generator.integers(0, len(names), len(names))])].mean()
+             for _ in range(BOOTSTRAP_SAMPLES)]
+    low, high = np.percentile(means, [2.5, 97.5])
+    return float(low), float(high)
+
+
 def summarize(rows, stage_names, top_count):
     summary = {}
     for stage_name in stage_names:
         for first, second in PAIRS:
             pair = f"{first}_vs_{second}"
             selected = [r for r in rows if r["stage"] == stage_name and r["pair"] == pair]
+            groups = [group_of(r["image_id"]) for r in selected]
+            overlap = np.array([r["top_overlap"] for r in selected])
+            difference = overlap - np.array([r["top_overlap_other_image"] for r in selected])
             summary[(stage_name, pair)] = {
+                "top_overlap_interval": grouped_mean_interval(overlap, groups),
+                "overlap_minus_other_image": float(difference.mean()),
+                "overlap_minus_other_image_interval": grouped_mean_interval(difference, groups),
                 "images": len(selected),
                 "top_overlap": float(np.mean([r["top_overlap"] for r in selected])),
                 "top_overlap_other_image": float(np.mean([r["top_overlap_other_image"] for r in selected])),
@@ -141,13 +164,18 @@ def write_summary(summary, output, top_count, direction):
              f"Top overlap = share of each model's top {top_count} of {GRID * GRID} patches that the other model "
              f"also ranks in its top {top_count} (direction: {direction}). Random choice gives "
              f"{top_count / (GRID * GRID):.2f}. \"Other image\" pairs model A on one image with model B on a "
-             "different image of the same source, so it measures agreement from shared position patterns alone.", "",
-             "| Stage | Pair | Images | Top overlap | Other image | Random | Spearman | Other image |",
-             "|---|---|---|---|---|---|---|---|"]
+             "different image of the same source, so it measures agreement from shared position patterns alone. "
+             "Intervals: 95% bootstrap of the mean, resampling whole same-content groups.", "",
+             "| Stage | Pair | Images | Top overlap [95% CI] | Other image | Overlap minus other image [95% CI] | Random "
+             "| Spearman | Other image |", "|---|---|---|---|---|---|---|---|---|"]
     for (stage_name, pair), values in summary.items():
-        lines.append(f"| {stage_name} | {pair} | {values['images']} | {values['top_overlap']:.2f} | "
-                     f"{values['top_overlap_other_image']:.2f} | {values['top_overlap_random']:.2f} | "
-                     f"{values['spearman']:.2f} | {values['spearman_other_image']:.2f} |")
+        low, high = values["top_overlap_interval"]
+        difference_low, difference_high = values["overlap_minus_other_image_interval"]
+        lines.append(f"| {stage_name} | {pair} | {values['images']} | {values['top_overlap']:.2f} "
+                     f"[{low:.2f}, {high:.2f}] | {values['top_overlap_other_image']:.2f} | "
+                     f"{values['overlap_minus_other_image']:+.2f} [{difference_low:+.2f}, {difference_high:+.2f}] | "
+                     f"{values['top_overlap_random']:.2f} | {values['spearman']:.2f} | "
+                     f"{values['spearman_other_image']:.2f} |")
     (output / "agreement_summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("Wrote agreement_summary.md")
 

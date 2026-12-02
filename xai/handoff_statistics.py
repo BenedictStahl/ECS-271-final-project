@@ -2,10 +2,12 @@
 
 Reads a stage folder in the make_heatmaps.py layout (<model>/predictions.json, raw *-scores.npy, panel PNGs), for
 example the verified_examples folder of the original handoff, and reports per model:
-- the bias and the range of the raw scores (bias not added)
+- the bias, the range, the 5th/50th/95th percentile and the positive share of the raw scores (bias not added)
 - the share of patches whose raw score lies outside a fixed colour scale (make_heatmaps.py used +/-4)
 - the correlation between the share of patches with patch logit > 0 and P(fake) over the images
-- the top 10% patch share, next to the value pure Gaussian noise gives for the same number of patches
+- the top 10% patch share, next to the value pure Gaussian noise gives for the same number of patches. This
+  describes the tails of the value distribution, not where the patches lie: a map with one bright block of
+  neighbouring patches gives the same value as noise
 - positional consistency (leave-one-out correlation with the mean map of all other images)
 - the mean spatial correlation between encoders on the same image
 With --example-id it also draws, per model, the patch-logit map next to the map with the positional pattern
@@ -47,6 +49,9 @@ def model_statistics(results, color_limit):
         "images": len(results),
         "bias": float(next(iter(results.values()))["prediction"]["bias"]),
         "raw_score_range": [float(min(m.min() for m in raw)), float(max(m.max() for m in raw))],
+        "raw_score_percentiles_5_50_95": [float(v) for v in np.percentile(np.concatenate([m.ravel() for m in raw]),
+                                                                          [5, 50, 95])],
+        "share_raw_scores_positive": float(np.mean(np.concatenate([m.ravel() for m in raw]) > 0)),
         "share_outside_color_scale": float(np.mean([(np.abs(m) > color_limit).mean() for m in raw])),
         "correlation_fake_patch_share_vs_probability": float(np.corrcoef(fake_share, probability)[0, 1]),
         "top_10_percent_patch_share": float(np.mean([top_patch_share(r["patch_logits"]) for r in results.values()])),
@@ -106,12 +111,16 @@ def main():
              f"Raw score = patch logit minus bias. Outside the scale = share of patches with |raw score| > "
              f"{args.color_limit:g}. Top 10% patch share = share of the absolute deviations from the image mean that "
              "the strongest 20 of 196 patches carry. Pure Gaussian noise gives "
-             f"{summary['gaussian_noise_top_10_percent_patch_share']:.2f}, a perfectly flat map 0.10.", "",
-             "| Model | Images | Bias | Raw score range | Outside the scale | Corr. fake-patch share vs P(fake) | "
-             "Top 10% patch share | Positional consistency |", "|---|---|---|---|---|---|---|---|"]
+             f"{summary['gaussian_noise_top_10_percent_patch_share']:.2f}, a perfectly flat map 0.10. It describes "
+             "the value distribution only, not whether the strong patches lie together.", "",
+             "| Model | Images | Bias | Raw score range | Raw score 5th / 50th / 95th percentile | Raw scores > 0 | "
+             "Outside the scale | Corr. fake-patch share vs P(fake) | Top 10% patch share | Positional consistency |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for model, values in summary["models"].items():
         low, high = values["raw_score_range"]
+        p5, p50, p95 = values["raw_score_percentiles_5_50_95"]
         lines.append(f"| {model} | {values['images']} | {values['bias']:+.2f} | {low:+.1f} to {high:+.1f} | "
+                     f"{p5:+.1f} / {p50:+.1f} / {p95:+.1f} | {values['share_raw_scores_positive']:.1%} | "
                      f"{values['share_outside_color_scale']:.0%} | "
                      f"{values['correlation_fake_patch_share_vs_probability']:.2f} | "
                      f"{values['top_10_percent_patch_share']:.2f} | {values['positional_consistency']:.2f} |")

@@ -144,28 +144,32 @@ def count_errors(rows, model, stage):
 
 def figure_validation_errors(resources, output):
     rows = read_saved_predictions(resources)
-    figure, axis = plt.subplots(figsize=(9, 3.8))
-    labels, positions = [], []
-    peak = 0
+    real_count = sum(int(r["target"]) == 0 for r in rows)
+    generated_count = len(rows) - real_count
+    figure, axis = plt.subplots(figsize=(9, 4.4))
+    labels, positions, peak = [], [], 0
     for group, model in enumerate(MODELS):
         for offset, stage in enumerate(["frozen", "finetuned"]):
             position = group * 3 + offset
             false_positives, false_negatives = count_errors(rows, model, stage)
-            peak = max(peak, false_positives + false_negatives)
-            axis.barh(position, false_positives, color=ERROR_COLORS["false_positive"],
-                      label="False positive (real called fake)" if position == 0 else None)
-            axis.barh(position, false_negatives, left=false_positives, color=ERROR_COLORS["false_negative"],
-                      label="False negative (fake called real)" if position == 0 else None)
-            axis.annotate(f"{false_positives + false_negatives}  ({false_positives} FP, {false_negatives} FN)",
-                          (false_positives + false_negatives, position), xytext=(6, 0),
-                          textcoords="offset points", va="center", fontsize=10)
+            rates = [(false_positives / real_count, false_positives, real_count, "false_positive", -0.18),
+                     (false_negatives / generated_count, false_negatives, generated_count, "false_negative", 0.18)]
+            for rate, count, total, kind, shift in rates:
+                peak = max(peak, rate)
+                axis.barh(position + shift, rate, height=0.34, color=ERROR_COLORS[kind],
+                          label={"false_positive": f"Real photos called fake (of {real_count:,})",
+                                 "false_negative": f"Generated images called real (of {generated_count:,})"}[kind]
+                          if position == 0 else None)
+                axis.annotate(f"{rate:.1%}  ({count})", (rate, position + shift), xytext=(4, 0),
+                              textcoords="offset points", va="center", fontsize=9)
             labels.append(f"{MODEL_NAMES[model]}, {STAGE_NAMES[stage].lower()}")
             positions.append(position)
     axis.set_yticks(positions, labels)
     axis.invert_yaxis()
-    axis.set_xlim(0, peak * 1.35)
-    axis.set_xlabel(f"Misclassified validation images (of {len(rows):,}, threshold {THRESHOLD})")
-    axis.set_title("Fine-tuning removes most validation errors")
+    axis.set_xlim(0, peak * 1.3)
+    axis.xaxis.set_major_formatter(PercentFormatter(1.0))
+    axis.set_xlabel(f"Error rate within each class on all {len(rows):,} validation images (threshold {THRESHOLD})")
+    axis.set_title("Fine-tuning removes most errors, and every model errs more often on real photos")
     axis.legend(loc="lower right")
     save(figure, output, "fig4_validation_errors")
 

@@ -13,9 +13,11 @@ kinds of re-encoding, identically for both classes:
 - Crop (--qualities, default 75,50): the 224x224 model crop is re-encoded, so the last compression the model sees is
   identical for both classes.
 
-Re-encoding happens at the model's 224x224 resolution. The original files were compressed at full size and then
-downscaled, which blurs their JPEG blocks, so the re-encoded crops carry compression traces that neither class had
-before. Both classes can therefore shift toward the decision boundary. The main measure is the AUC between real and
+The crop condition is not unfamiliar to the models: training augmented a third of the 224x224 crops of both classes
+with JPEG quality 60 to 95 (and another third with Gaussian blur), for the fine-tuned encoders and for the frozen
+heads alike. Quality 75 lies inside that range, quality 50 below it. The original files were compressed at full size
+and then downscaled, so their own JPEG blocks are blurred at the model's resolution, and re-encoding the crop can
+shift both classes toward the decision boundary. The main measure is the AUC between real and
 generated logits, which does not depend on a threshold: if it stays near the original, the classes remain separable
 without the quality difference. If it falls toward 0.5, the detector relied on it. Strong compression can also
 destroy genuine generation artifacts, so a drop at the lowest quality alone is not proof of a shortcut.
@@ -360,7 +362,8 @@ def write_summary(rows, output):
              "At quality 75 this is the pipeline the real photos went through, so generated images get the history "
              "92 then 75. If generated images now look real, the detector relied on the quality difference.",
              "- Crop: the 224x224 model crop is re-encoded, so the last compression the model sees is identical. "
-             "These crops carry compression traces that neither class had at this scale, so both classes can shift "
+             "Training augmented a third of the 224x224 crops of both classes with JPEG quality 60 to 95, so quality "
+             "75 is inside the training range and quality 50 below it. Re-encoding the crop can shift both classes "
              "toward the decision boundary.", "",
              "The AUC between real and generated logits is the main measure: it shows whether the classes stay "
              "separable, independent of any threshold. All intervals are 95% bootstrap intervals that resample "
