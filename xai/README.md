@@ -20,7 +20,7 @@ logit = mean(patch_logit_i)
 P(fake) = sigmoid(logit)
 ```
 
-This is CAM-style patch attribution (Zhou et al., 2016, Class Activation Mapping). It needs no gradients and no approximation. In all maps, red means the patch pushes toward "fake" and blue toward "real". Every script checks that the mean patch logit reproduces the saved image logit.
+This is CAM-style patch attribution (Zhou et al., 2016, Class Activation Mapping). It needs no gradients and no approximation. In all maps, red means the patch pushes toward "fake" and blue toward "real". Every export checks that the mean patch logit plus bias reproduces the logit computed from the same tokens. That check only confirms the arithmetic. Whether the tokens are the ones the trained head sees is checked by `verify_forward.py` against the team's own forward pass.
 
 Token extraction follows the team code: DeiT III without the CLS token, DINOv3 without the CLS token and the 4 register tokens, SigLIP 2 before its attention pooling.
 
@@ -61,6 +61,9 @@ Do not commit the DINOv3 weights, the checkpoints or any images. The DINOv3 lice
 | `model_agreement.py` | How much the three encoders agree on which patches carry the evidence |
 | `deletion_test.py` | Covers the most important patches and checks whether the prediction drops faster than with random patches |
 | `jpeg_control_test.py` | Gives every image the same last JPEG compression and checks whether the detectors rely on the quality difference |
+| `verify_forward.py` | Checks on the logit scale that the XAI pipeline reproduces the team's own forward pass and saved predictions |
+| `check_jpeg_quality.py` | Estimates the JPEG quality and chroma subsampling of every validation image from its quantization tables |
+| `handoff_statistics.py` | Statistics of the first frozen maps (Experiment 2): colour-scale clipping, fake-patch share vs P(fake), concentration with a noise reference, position-corrected example maps |
 
 ## Usage
 
@@ -173,6 +176,8 @@ If covering the important patches lowers the logit clearly faster than covering 
 
 Options: `--stage`, `--model` (both repeatable), `--max-images` for a quick check, `--fractions`, `--random-repeats`, `--batch-size`, `--device`. Results are appended to `deletion_results.csv` after every image, so an interrupted run continues with `--resume`. `--summarize-only` rebuilds `deletion_summary.md` and `deletion_curves.png/.pdf` from the CSV.
 
+`deletion_summary.md` holds the overall table (area under the median curve, flip shares) and, per image, the gap between random and targeted covering by class, with 95% bootstrap intervals that resample whole same-content groups, and the share of flipped decisions by true class. The per-image gaps leave out images whose original logit toward the prediction is 0.5 or less, because the curves divide by it.
+
 ### 8. JPEG control test
 
 Every real photo in the dataset is a JPEG of quality 75, every generated image a JPEG of quality 92. This test checks whether the detectors use that difference. Each image is scored as it is and under two kinds of re-encoding, identically for both classes:
@@ -192,9 +197,31 @@ The main measure is the AUC between real and generated logits, which needs no th
 
 Options: `--qualities`, `--full-size-qualities` (an empty string skips a kind), `--stage`, `--model`, `--max-images`, `--device`, `--resume`, `--summarize-only`. Output: `jpeg_results.csv`, `jpeg_summary.md` (AUC with bootstrap intervals, median logits and their change, share called fake per class, changed decisions, results per source), `jpeg_auc.png/.pdf` and `jpeg_control.png/.pdf`.
 
+### 9. Forward check
+
+```
+python xai/verify_forward.py --resources data/xai_resources --local-dino data/dinov3-base --output data/forward_check
+```
+
+Per model and stage it takes up to 40 images whose saved P(fake) lies between 0.001 and 0.999 plus 10 random ones, and compares on the logit scale: the team's own `Detector.forward`, the export path behind every map, and the batched scorer of the deletion and JPEG tests, and all three with the saved predictions. Probabilities near 0 or 1 hide large logit differences, so this is the meaningful check for the fine-tuned models.
+
+### 10. JPEG quality of the validation images
+
+```
+python xai/check_jpeg_quality.py --resources data/xai_resources --output data/jpeg_quality
+```
+
+### 11. Statistics of the first frozen maps
+
+```
+python xai/handoff_statistics.py --stage <handoff>/verified_examples --output data/handoff_statistics \
+    --example-id replacement:validation/real/00440.jpg
+```
+
 ## Reading the results
 
 - A patch logit belongs to one model and one stage. Its scale differs a lot between models (DINOv3 values are much larger), so compare shares, ranks and correlations, not raw values across models.
 - The maps show where the linear head finds evidence in the final tokens. Each token has already mixed information from the whole image through attention, so a red patch is not proof that the pixels in that patch alone caused the decision. The deletion test checks this directly.
+- The top 10% patch share has a noise reference: pure Gaussian noise gives about 0.26, a flat map 0.10.
 - The number of selected images is small. Treat single images as examples and the summaries as estimates with uncertainty.
 - Real photos are saved with JPEG quality 75 and generated images with quality 92. Part of what the detectors use may be this compression difference rather than generation artifacts.

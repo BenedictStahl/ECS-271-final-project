@@ -5,8 +5,9 @@ For every image and every pair of encoders, two numbers are computed from the 14
 - top overlap: the share of each model's top patches (default top 10% = 20 of 196) that the other model also
   has among its top patches. Two random choices would share 20/196 = 10% on average.
 - Spearman rank correlation of all 196 patch logits, which ignores the very different scales of the models.
-Both are also computed against a different image (model A on image i, model B on the next image), which shows
-how much agreement comes from shared position patterns alone rather than from the image content.
+Both are also computed against a different image of the same source (model A on image i, model B on the next
+image from the same source in sorted order), which shows how much agreement comes from shared position patterns
+alone rather than from the image content.
 
 Writes agreement_per_image.csv, agreement_summary.md, a matrix and a distribution figure, and consensus maps
 for a few example images (PNG for slides, PDF for reports).
@@ -93,9 +94,13 @@ def top_overlap(first, second, top_count, direction):
 
 def per_image_rows(stage_name, stage, top_count, direction):
     image_ids = sorted(set.intersection(*(set(stage[m]) for m in MODELS)))
+    by_source = {}
+    for image_id in image_ids:
+        by_source.setdefault(stage[MODELS[0]][image_id]["prediction"]["source"], []).append(image_id)
     rows = []
-    for index, image_id in enumerate(image_ids):
-        other_id = image_ids[(index + 1) % len(image_ids)]
+    for image_id in image_ids:
+        same_source = by_source[stage[MODELS[0]][image_id]["prediction"]["source"]]
+        other_id = same_source[(same_source.index(image_id) + 1) % len(same_source)]
         prediction = stage[MODELS[0]][image_id]["prediction"]
         image_direction = evidence_direction(direction, prediction["target"])
         other_direction = evidence_direction(direction, stage[MODELS[0]][other_id]["prediction"]["target"])
@@ -136,7 +141,7 @@ def write_summary(summary, output, top_count, direction):
              f"Top overlap = share of each model's top {top_count} of {GRID * GRID} patches that the other model "
              f"also ranks in its top {top_count} (direction: {direction}). Random choice gives "
              f"{top_count / (GRID * GRID):.2f}. \"Other image\" pairs model A on one image with model B on a "
-             "different image, so it measures agreement from shared position patterns alone.", "",
+             "different image of the same source, so it measures agreement from shared position patterns alone.", "",
              "| Stage | Pair | Images | Top overlap | Other image | Random | Spearman | Other image |",
              "|---|---|---|---|---|---|---|---|"]
     for (stage_name, pair), values in summary.items():

@@ -1,6 +1,10 @@
 """Export exact 14x14 patch scores for frozen or fine-tuned models, in the handoff's make_heatmaps.py layout.
 
 Uses the existing team code shipped in xai_resources/code for preprocessing, token extraction and load_finetuned.
+Two checks run per image. The 1e-9 check only confirms that the float64 decomposition adds up (mean of the patch
+scores plus bias equals the logit from the same tokens), which is algebra and catches rounding or code slips. The
+comparison with the team's saved P(fake) is the independent one, but it is weak where predictions saturate near 0
+or 1. verify_forward.py compares with the team's own forward pass on the logit scale.
 Patch scores follow the team's patch_scores formula but are computed in float64, because DINOv3's large
 scores and bias push float32 rounding past the team check's 1e-5 tolerance on CPU. Writes <output>/<model>/predictions.json, raw *-scores.npy (bias not added) and panel PNGs whose
 first 224x224 pixels are the processed crop, so compare_patch_scores.py can read the result directly.

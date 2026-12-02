@@ -72,11 +72,6 @@ def top_patch_share(patch_logits):
     return float(deviations[-top_count:].sum() / deviations.sum())
 
 
-def positional_template(model_results):
-    centered = [r["patch_logits"] - r["patch_logits"].mean() for r in model_results.values()]
-    return np.mean(centered, axis=0)
-
-
 def leave_one_out_positional_consistency(model_results):
     centered = {i: r["patch_logits"] - r["patch_logits"].mean() for i, r in model_results.items()}
     total = np.sum(list(centered.values()), axis=0)
@@ -207,7 +202,8 @@ def cross_stage_correlations(stages):
 
 def write_summary(stages, output):
     summary = {
-        "note": "Spatial correlations use centered patch logit maps. Few images: treat as examples, not estimates.",
+        "note": ("Spatial correlations use centered patch logit maps. Top 10% patch share: pure Gaussian noise gives "
+                 "about 0.26, a perfectly flat map 0.10. Few images: treat as examples, not estimates."),
         "per_stage": {name: {"models": {m: model_statistics(stage[m]) for m in MODELS},
                              "cross_model_spatial_correlation": cross_model_correlations(stage)}
                       for name, stage in stages.items()},
@@ -247,7 +243,8 @@ def main():
         parser.error(f"Output folder already exists, choose a new one: {args.output}")
     stages = {name: load_stage(folder) for name, folder in args.stage}
     groups = content_groups(args.handoff)
-    print("Check passed: every mean patch logit matches its saved logit")
+    print("Consistency check passed: every mean patch logit equals the logit stored in the same export "
+          "(checks file integrity and rounding, not the model; see verify_forward.py for that)")
     args.output.mkdir(parents=True)
     limits = {(name, model): symmetric_limit(stage[model]) for name, stage in stages.items() for model in MODELS}
     save_image_comparisons(stages, limits, args.output)
