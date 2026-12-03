@@ -226,13 +226,22 @@ python xai/shuffle_test.py --resources data/xai_resources --validation-groups 30
     --local-dino data/dinov3-base --output data/shuffle_test
 ```
 
-Every image is scored as it is and with the 196 patches of its crop in three random orders. Shuffling keeps each patch's content but destroys objects and layout. If the AUC stays near the original, the evidence sits in single patches.
+Every image is scored as it is and with the 196 patches of its crop in three random orders. Shuffling keeps each patch's content but destroys objects and layout. The shuffle uses the grid of the patch embedding, so every token gets exactly the same pixels as before and only its position and neighbours change. If the AUC stays near the original, the information that separates the classes sits in single patches.
+
+Compression traces are local too. To separate them from generator traces, add the full-size JPEG condition, which gives generated images the compression of the real photos before shuffling. On the full validation set (about twice the run time of the full JPEG test):
+
+```
+python xai/shuffle_test.py --resources data/xai_resources --validation-groups 1500 --full-size-quality 75 \
+    --local-dino data/dinov3-base --output data/shuffle_test_full
+```
+
+`shuffle_summary.md` then has a table "Mean over shuffle orders" with AUC, median generated logit and fake rate before and after shuffling, once for the originals and once for full-size JPEG 75.
 
 ## Reading the results
 
 - A patch logit belongs to one model and one stage. Its scale differs a lot between models (DINOv3 values are much larger), so compare shares, ranks and correlations, not raw values across models.
 - The maps show where the linear head finds evidence in the final tokens. Each token has already mixed information from the whole image through attention, so a red patch is not proof that the pixels in that patch alone caused the decision. The deletion test checks this directly.
-- The top 10% patch share describes the value distribution of a map, not where the strong patches lie. Pure Gaussian noise gives about 0.26, but so does a map with one bright block of neighbouring patches. It says nothing about local against global evidence. The patch shuffle test does.
+- The top 10% patch share describes the value distribution of a map, not where the strong patches lie. Pure Gaussian noise gives about 0.26, but so does a map with one bright block of neighbouring patches. It says nothing about local against global evidence. The patch shuffle test gets closer.
 - The share of fake-voting patches follows the confidence: with image logits around ±30 almost every token has the same sign, partly because attention spreads information over the image.
 - Error counts depend on the class ratio (1,500 real, 6,000 generated). Compare error rates within each class.
 - Training augmented a third of the crops with JPEG quality 60 to 95 and another third with blur, for both classes, for the fine-tuned encoders and the frozen heads alike.
