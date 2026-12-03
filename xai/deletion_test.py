@@ -35,6 +35,8 @@ FILLS = ["mean", "blur"]
 GRID = 14
 PATCH = 16
 BLUR_RADIUS = 8
+MINIMUM_START_LOGIT = 0.5
+BOOTSTRAP_SAMPLES = 2000
 DEFAULT_FRACTIONS = "0,0.05,0.1,0.2,0.3,0.5,0.75"
 RESULT_FIELDS = ["stage", "model", "fill", "order", "fraction", "patches_removed", "image_id", "source", "target",
                  "predicted", "logit", "signed_logit", "probability"]
@@ -216,15 +218,84 @@ def area(curve):
     return float(np.trapezoid(curve["median"], curve["fractions"]) / (curve["fractions"][-1] - curve["fractions"][0]))
 
 
+def group_of(image_id):
+    return Path(image_id.rsplit("/", 1)[-1]).stem
+
+
+def grouped_median_interval(values, groups, seed=0):
+    members = defaultdict(list)
+    for index, group in enumerate(groups):
+        members[group].append(index)
+    names = sorted(members)
+    generator = np.random.default_rng(seed)
+    medians = []
+    for _ in range(BOOTSTRAP_SAMPLES):
+        drawn = generator.integers(0, len(names), len(names))
+        medians.append(np.median(values[np.concatenate([members[names[d]] for d in drawn])]))
+    low, high = np.percentile(medians, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def per_image_gaps(rows):
+    start, relative = {}, defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        if row["fraction"] == 0 and row["order"] == "targeted":
+            start[(row["stage"], row["model"], row["fill"], row["image_id"])] = row["signed_logit"]
+    for row in rows:
+        key = (row["stage"], row["model"], row["fill"], row["image_id"])
+        kind = "targeted" if row["order"] == "targeted" else "random"
+        if start[key] > MINIMUM_START_LOGIT:
+            relative[key + (kind,)][row["fraction"]].append(row["signed_logit"] / start[key])
+    gaps = {}
+    for key in start:
+        if start[key] <= MINIMUM_START_LOGIT:
+            continue
+        heights = {}
+        for kind in ["targeted", "random"]:
+            fractions = sorted(relative[key + (kind,)])
+            curve = [np.mean(relative[key + (kind,)][f]) for f in fractions]
+            heights[kind] = np.trapezoid(curve, fractions) / (fractions[-1] - fractions[0])
+        gaps[key] = float(heights["random"] - heights["targeted"])
+    return gaps
+
+
+def flip_shares(rows, fraction):
+    flipped = defaultdict(list)
+    for row in rows:
+        if row["fraction"] == fraction:
+            kind = "targeted" if row["order"] == "targeted" else "random"
+            flipped[(row["stage"], row["model"], row["fill"], int(row["target"]), kind)].append(row["signed_logit"] < 0)
+    return {key: float(np.mean(values)) for key, values in flipped.items()}
+
+
+def targeted_flip_counts(rows, fraction):
+    counts = defaultdict(lambda: [0, 0])
+    for row in rows:
+        if row["fraction"] == fraction and row["order"] == "targeted":
+            entry = counts[(row["stage"], row["model"], row["fill"], int(row["target"]))]
+            entry[0] += int(row["signed_logit"] < 0)
+            entry[1] += 1
+    return counts
+
+
+def clopper_pearson(successes, trials):
+    from scipy.stats import beta
+    low = 0.0 if successes == 0 else float(beta.ppf(0.025, successes, trials - successes + 1))
+    high = 1.0 if successes == trials else float(beta.ppf(0.975, successes + 1, trials - successes))
+    return low, high
+
+
 def write_summary(rows, curves, output):
     images = defaultdict(set)
     for row in rows:
         images[(row["stage"], row["model"])].add(row["image_id"])
     lines = ["# Deletion test", "",
              "Curves use the logit toward the originally predicted class, divided by its value on the uncovered "
-             "image (1 = unchanged, 0 = undecided, below 0 = decision flipped); median over images. Area = mean "
-             "of that curve over the removed fractions. A clearly lower area for targeted than for random removal "
-             "means the maps point to regions the model relies on.", "",
+             "image (1 = unchanged, 0 = undecided, below 0 = decision flipped); median over images, with the three "
+             "random orders pooled. Images whose original logit is exactly 0 are left out of these curves. Area = "
+             "mean height of the median curve between 0 and the largest covered share (trapezoid rule). A clearly "
+             "lower area for targeted than for random removal means the maps point to regions the model relies on.",
+             "",
              "| Stage | Model | Fill | Images | Area targeted | Area random | Random minus targeted | "
              "Flipped at 20% targeted / random | Flipped at 50% targeted / random |",
              "|---|---|---|---|---|---|---|---|---|"]
@@ -244,8 +315,58 @@ def write_summary(rows, curves, output):
                              f"{area(random):.2f} | {area(random) - area(targeted):+.2f} | "
                              f"{flip_at(targeted, 0.2)} / {flip_at(random, 0.2)} | "
                              f"{flip_at(targeted, 0.5)} / {flip_at(random, 0.5)} |")
+    lines += per_image_section(rows)
     (output / "deletion_summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("Wrote deletion_summary.md")
+
+
+def per_image_section(rows):
+    gaps = per_image_gaps(rows)
+    targets = {row["image_id"]: int(row["target"]) for row in rows}
+    lines = ["", "## Gap per image, by class", "",
+             "Per image: the relative curve (random orders averaged) is reduced to its mean height as above, and the "
+             "gap is random minus targeted. Positive = covering the marked patches hurts more than covering random "
+             f"ones. Only images whose original logit toward the prediction is above {MINIMUM_START_LOGIT} are used, "
+             "because the curves divide by it. Intervals: 95% bootstrap of the median, resampling whole "
+             f"same-content groups ({BOOTSTRAP_SAMPLES} draws). With only about 20 groups such intervals tend to be "
+             "too narrow, and there are 36 of them without correction for multiple comparisons.", "",
+             "| Stage | Model | Fill | Images | Median gap | 95% interval | Share with gap > 0 |", "|---|---|---|---|---|---|---|"]
+    for stage in STAGES:
+        for model in MODELS:
+            for fill in FILLS:
+                for label, wanted in [("all", None), ("real", 0), ("generated", 1)]:
+                    keys = [k for k in gaps if k[:3] == (stage, model, fill)
+                            and (wanted is None or targets[k[3]] == wanted)]
+                    if not keys:
+                        continue
+                    values = np.array([gaps[k] for k in keys])
+                    low, high = grouped_median_interval(values, [group_of(k[3]) for k in keys])
+                    lines.append(f"| {stage} | {model} | {fill}, {label} | {len(keys)} | {np.median(values):+.2f} | "
+                                 f"{low:+.2f} to {high:+.2f} | {np.mean(values > 0):.0%} |")
+    lines += ["", "## Decisions flipped at 50% covered, by true class", "",
+              "Targeted share with its count and an exact 95% Clopper-Pearson interval (images treated as independent), "
+              "then the share for random covering. These are many comparisons on few images, so single intervals "
+              "should not be read as tests.", "",
+              "| Stage | Model | Fill | Real photos flipped: targeted [95% CI] / random | "
+              "Generated flipped: targeted [95% CI] / random |", "|---|---|---|---|---|"]
+    shares = flip_shares(rows, 0.5)
+    counts = targeted_flip_counts(rows, 0.5)
+    for stage in STAGES:
+        for model in MODELS:
+            for fill in FILLS:
+                cells = []
+                for target in [0, 1]:
+                    key = (stage, model, fill, target)
+                    if key not in counts:
+                        cells.append("n/a")
+                        continue
+                    flipped, total = counts[key]
+                    low, high = clopper_pearson(flipped, total)
+                    random = shares.get((stage, model, fill, target, "random"))
+                    cells.append(f"{flipped}/{total} = {flipped / total:.0%} [{low:.0%}, {high:.0%}] / {random:.0%}")
+                if cells != ["n/a", "n/a"]:
+                    lines.append(f"| {stage} | {model} | {fill} | {cells[0]} | {cells[1]} |")
+    return lines
 
 
 def figure_curves(curves, output):

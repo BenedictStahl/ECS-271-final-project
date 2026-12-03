@@ -7,13 +7,17 @@ kinds of re-encoding, identically for both classes:
 - Full-size (--full-size-qualities, default 75): the whole image is saved as JPEG at full resolution and only then
   resized and cropped. At quality 75 this is exactly the pipeline the real photos went through, so generated images
   get the compression history 92 then 75 and real photos 75 then 75. If generated images now look real, the
-  detector relied on the quality difference. If they stay fake, it did not.
+  detector relied on the quality difference. If they stay fake, the quality difference alone does not explain the
+  decision. The histories are still not identical (double against single compression), and generated images are
+  larger and downscaled more, so remaining traces of the original compression cannot be ruled out.
 - Crop (--qualities, default 75,50): the 224x224 model crop is re-encoded, so the last compression the model sees is
   identical for both classes.
 
-Re-encoding happens at the model's 224x224 resolution. The original files were compressed at full size and then
-downscaled, which blurs their JPEG blocks, so the re-encoded crops carry compression traces that neither class had
-before. Both classes can therefore shift toward the decision boundary. The main measure is the AUC between real and
+The crop condition is not unfamiliar to the models: training augmented a third of the 224x224 crops of both classes
+with JPEG quality 60 to 95 (and another third with Gaussian blur), for the fine-tuned encoders and for the frozen
+heads alike. Quality 75 lies inside that range, quality 50 below it. The original files were compressed at full size
+and then downscaled, so their own JPEG blocks are blurred at the model's resolution, and re-encoding the crop can
+shift both classes toward the decision boundary. The main measure is the AUC between real and
 generated logits, which does not depend on a threshold: if it stays near the original, the classes remain separable
 without the quality difference. If it falls toward 0.5, the detector relied on it. Strong compression can also
 destroy genuine generation artifacts, so a drop at the lowest quality alone is not proof of a shortcut.
@@ -51,8 +55,9 @@ STAGES = ["frozen", "finetuned"]
 CLASSES = ["real", "generated"]
 THRESHOLD = 0.5
 BOOTSTRAP_SAMPLES = 2000
+REAL_PERCENTILE = 95
 RESULT_FIELDS = ["stage", "model", "condition", "image_id", "source", "target", "logit", "probability",
-                 "predicted_fake", "fake_patch_share", "saved_probability"]
+                 "predicted_fake", "fake_patch_share", "saved_probability", "group_id"]
 MODEL_NAMES = {"deit3": "DeiT III", "siglip2": "SigLIP 2", "dinov3": "DINOv3"}
 STAGE_NAMES = {"frozen": "Frozen", "finetuned": "Fine-tuned"}
 STAGE_COLORS = {"frozen": "#9DC3EC", "finetuned": "#1F6FD1"}
@@ -102,6 +107,10 @@ def sigmoid(value):
     return float(1 / (1 + np.exp(-np.clip(value, -500, 500))))
 
 
+def file_stem(image_id):
+    return Path(image_id.rsplit("/", 1)[-1]).stem
+
+
 def recompress(crop, quality):
     buffer = io.BytesIO()
     crop.save(buffer, format="JPEG", quality=quality)
@@ -115,7 +124,7 @@ def validation_group_examples(resources, group_count, seed):
     chosen = random.Random(seed).sample(sorted(groups), min(group_count, len(groups)))
     examples = [{"id": groups[reference][source]["id"], "file": Path(groups[reference][source]["file"]).as_posix(),
                  "source": source, "target": groups[reference][source]["target"],
-                 "sha256": groups[reference][source]["sha256"], "split": "validation"}
+                 "sha256": groups[reference][source]["sha256"], "split": "validation", "reference_id": reference}
                 for reference in sorted(chosen) for source in SOURCES]
     return examples, (resources / "validation" / "images").resolve()
 
@@ -162,7 +171,8 @@ def score_step(scorer, team_code, image_root, batch, qualities, full_size_qualit
                          "source": example["source"], "target": int(example["target"]), "logit": logit,
                          "probability": probability, "predicted_fake": int(probability >= THRESHOLD),
                          "fake_patch_share": float((values > 0).mean()),
-                         "saved_probability": expected if condition == "original" and expected is not None else ""})
+                         "saved_probability": expected if condition == "original" and expected is not None else "",
+                         "group_id": example.get("reference_id") or file_stem(example["id"])})
     return rows
 
 
@@ -210,17 +220,27 @@ def read_results(results_path):
             row["predicted_fake"] = int(row["predicted_fake"])
             row["fake_patch_share"] = float(row["fake_patch_share"])
             row["saved_probability"] = float(row["saved_probability"]) if row["saved_probability"] else None
+            row["group_id"] = row.get("group_id") or file_stem(row["image_id"])
             latest[(row["stage"], row["model"], row["condition"], row["image_id"])] = row
     return list(latest.values())
 
 
-def bootstrap_interval(values, seed):
+def group_resamples(group_ids, seed):
+    members = defaultdict(list)
+    for index, group in enumerate(group_ids):
+        members[group].append(index)
+    groups = sorted(members)
+    generator = np.random.default_rng(seed)
+    for _ in range(BOOTSTRAP_SAMPLES):
+        drawn = generator.integers(0, len(groups), len(groups))
+        yield np.concatenate([members[groups[d]] for d in drawn])
+
+
+def bootstrap_interval(values, group_ids, seed):
     values = np.asarray(values, dtype=float)
     if values.size == 0:
         return float("nan"), float("nan")
-    generator = np.random.default_rng(seed)
-    means = np.array([values[generator.integers(0, values.size, values.size)].mean()
-                      for _ in range(BOOTSTRAP_SAMPLES)])
+    means = [values[indices].mean() for indices in group_resamples(group_ids, seed)]
     low, high = np.percentile(means, [2.5, 97.5])
     return float(low), float(high)
 
@@ -234,35 +254,52 @@ def auc(real_logits, generated_logits):
                  / (real_logits.size * generated_logits.size))
 
 
-def auc_interval(real_logits, generated_logits, seed):
-    generator = np.random.default_rng(seed)
-    samples = [auc(real_logits[generator.integers(0, real_logits.size, real_logits.size)],
-                   generated_logits[generator.integers(0, generated_logits.size, generated_logits.size)])
-               for _ in range(BOOTSTRAP_SAMPLES)]
+def auc_interval(logits, generated, group_ids, seed):
+    samples = []
+    for indices in group_resamples(group_ids, seed):
+        drawn_logits, drawn_generated = logits[indices], generated[indices]
+        if drawn_generated.all() or not drawn_generated.any():
+            continue
+        samples.append(auc(drawn_logits[~drawn_generated], drawn_logits[drawn_generated]))
     low, high = np.percentile(samples, [2.5, 97.5])
     return float(low), float(high)
 
 
 def separability(rows):
     original = {(r["stage"], r["model"], r["image_id"]): r["logit"] for r in rows if r["condition"] == "original"}
-    grouped = defaultdict(lambda: {"real": [], "generated": [], "real_change": [], "generated_change": []})
+    grouped = defaultdict(list)
     for row in rows:
-        entry = grouped[(row["stage"], row["model"], row["condition"])]
-        image_class = class_of(row["target"])
-        entry[image_class].append(row["logit"])
-        start = original.get((row["stage"], row["model"], row["image_id"]))
-        if start is not None:
-            entry[f"{image_class}_change"].append(row["logit"] - start)
+        grouped[(row["stage"], row["model"], row["condition"])].append(row)
     result = {}
-    for key, entry in grouped.items():
-        real, generated = np.array(entry["real"]), np.array(entry["generated"])
-        if not real.size or not generated.size:
+    for key, items in grouped.items():
+        logits = np.array([r["logit"] for r in items])
+        generated = np.array([class_of(r["target"]) == "generated" for r in items])
+        if generated.all() or not generated.any():
             continue
-        result[key] = {"auc": auc(real, generated), "auc_interval": auc_interval(real, generated, seed=len(result)),
-                       "median_real": float(np.median(real)), "median_generated": float(np.median(generated)),
-                       "median_change_real": float(np.median(entry["real_change"])),
-                       "median_change_generated": float(np.median(entry["generated_change"]))}
+        starts = np.array([original.get((r["stage"], r["model"], r["image_id"]), np.nan) for r in items])
+        changes = logits - starts
+        positive_start = generated & (starts > 0)
+        real, fake = logits[~generated], logits[generated]
+        result[key] = {
+            "auc": auc(real, fake),
+            "auc_interval": auc_interval(logits, generated, [r["group_id"] for r in items], seed=0),
+            "median_real": float(np.median(real)), "median_generated": float(np.median(fake)),
+            "median_change_real": float(np.nanmedian(changes[~generated])),
+            "median_change_generated": float(np.nanmedian(changes[generated])),
+            "median_generated_logit_loss": float(np.nanmedian(-changes[positive_start] / starts[positive_start])),
+            "generated_above_real_percentile": float(np.mean(fake > np.percentile(real, REAL_PERCENTILE))),
+        }
     return result
+
+
+def auc_per_source(rows):
+    logits = defaultdict(list)
+    for row in rows:
+        logits[(row["stage"], row["model"], row["condition"], row["source"])].append(row["logit"])
+    return {(stage, model, condition, source): auc(np.array(logits[(stage, model, condition, "real")]),
+                                                   np.array(values))
+            for (stage, model, condition, source), values in logits.items()
+            if source != "real" and logits.get((stage, model, condition, "real"))}
 
 
 def statistics(rows):
@@ -275,7 +312,7 @@ def statistics(rows):
         result[(stage, model, condition, image_class)] = {
             "images": len(items),
             "called_fake": float(np.mean(called_fake)),
-            "called_fake_interval": bootstrap_interval(called_fake, seed=len(result)),
+            "called_fake_interval": bootstrap_interval(called_fake, [r["group_id"] for r in items], seed=0),
             "mean_probability": float(np.mean([r["probability"] for r in items])),
             "fake_patch_share": float(np.mean([r["fake_patch_share"] for r in items])),
         }
@@ -325,15 +362,22 @@ def write_summary(rows, output):
              "At quality 75 this is the pipeline the real photos went through, so generated images get the history "
              "92 then 75. If generated images now look real, the detector relied on the quality difference.",
              "- Crop: the 224x224 model crop is re-encoded, so the last compression the model sees is identical. "
-             "These crops carry compression traces that neither class had at this scale, so both classes can shift "
+             "Training augmented a third of the 224x224 crops of both classes with JPEG quality 60 to 95, so quality "
+             "75 is inside the training range and quality 50 below it. Re-encoding the crop can shift both classes "
              "toward the decision boundary.", "",
              "The AUC between real and generated logits is the main measure: it shows whether the classes stay "
-             "separable, independent of any threshold. All intervals are 95% bootstrap intervals over images.", "",
+             "separable, independent of any threshold. All intervals are 95% bootstrap intervals that resample "
+             "whole same-content groups (one real photo and the generated images from its caption), because "
+             "images of one group are not independent.", "",
+             "If generated images stay fake under the full-size condition, the quality difference alone does not "
+             "explain the decision. It does not prove that compression plays no part: the histories still differ "
+             "(double against single compression), and generated images are larger and downscaled more.", "",
              f"Check: largest difference between the recomputed and the saved P(fake) on original images: "
              f"{max(differences, default=float('nan')):.4f} over {len(differences)} comparisons.", "",
              "## Separability of real and generated images (threshold-free)", "",
              "| Stage | Model | Condition | AUC real vs generated | Median logit real / generated | "
-             "Median logit change vs original real / generated |", "|---|---|---|---|---|---|"]
+             "Median logit change vs original real / generated | Median share of the generated logit lost | "
+             f"Generated above the {REAL_PERCENTILE}th percentile of real |", "|---|---|---|---|---|---|---|---|"]
     for stage in STAGES:
         for model in MODELS:
             for condition in conditions:
@@ -344,7 +388,21 @@ def write_summary(rows, output):
                 lines.append(f"| {stage} | {model} | {condition_label(condition)} | {values['auc']:.3f} "
                              f"[{low:.3f}, {high:.3f}] | {values['median_real']:+.1f} / "
                              f"{values['median_generated']:+.1f} | {values['median_change_real']:+.1f} / "
-                             f"{values['median_change_generated']:+.1f} |")
+                             f"{values['median_change_generated']:+.1f} | "
+                             f"{values['median_generated_logit_loss']:.0%} | "
+                             f"{values['generated_above_real_percentile']:.1%} |")
+    lines += ["", "Share of the generated logit lost = median over generated images with a positive original logit "
+              "of (original logit minus condition logit) divided by the original logit.", "",
+              "## AUC per generator (real photos vs one generator)", "",
+              "| Stage | Model | Source | " + " | ".join(condition_label(c) for c in conditions) + " |",
+              "|---|---|---|" + "---|" * len(conditions)]
+    per_source_auc = auc_per_source(rows)
+    for stage in STAGES:
+        for model in MODELS:
+            for source in SOURCES[1:]:
+                values = [per_source_auc.get((stage, model, c, source)) for c in conditions]
+                if all(v is not None for v in values):
+                    lines.append(f"| {stage} | {model} | {source} | " + " | ".join(f"{v:.3f}" for v in values) + " |")
     lines += ["", "## Share of images called fake (threshold 0.5)", "",
               "\"Called fake\" = P(fake) >= 0.5. Balanced accuracy = mean of the correct rates on real and generated "
               "images.", "",

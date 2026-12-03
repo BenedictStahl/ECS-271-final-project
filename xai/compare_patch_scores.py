@@ -72,11 +72,6 @@ def top_patch_share(patch_logits):
     return float(deviations[-top_count:].sum() / deviations.sum())
 
 
-def positional_template(model_results):
-    centered = [r["patch_logits"] - r["patch_logits"].mean() for r in model_results.values()]
-    return np.mean(centered, axis=0)
-
-
 def leave_one_out_positional_consistency(model_results):
     centered = {i: r["patch_logits"] - r["patch_logits"].mean() for i, r in model_results.items()}
     total = np.sum(list(centered.values()), axis=0)
@@ -207,7 +202,8 @@ def cross_stage_correlations(stages):
 
 def write_summary(stages, output):
     summary = {
-        "note": "Spatial correlations use centered patch logit maps. Few images: treat as examples, not estimates.",
+        "note": ("Spatial correlations use centered patch logit maps. Top 10% patch share: pure Gaussian noise gives "
+                 "about 0.26, a perfectly flat map 0.10. Few images: treat as examples, not estimates."),
         "per_stage": {name: {"models": {m: model_statistics(stage[m]) for m in MODELS},
                              "cross_model_spatial_correlation": cross_model_correlations(stage)}
                       for name, stage in stages.items()},
@@ -240,14 +236,27 @@ def main():
     parser.add_argument("--handoff", type=Path, required=True, help="Folder containing examples.json")
     parser.add_argument("--stage", type=parse_stage, action="append", required=True, help="name=folder, repeatable")
     parser.add_argument("--output", type=Path, required=True, help="New output folder")
+    parser.add_argument("--only-random-groups", action="store_true",
+                        help="Use only images from randomly sampled groups (selection_reasons in examples.json)")
     args = parser.parse_args()
     if not (args.handoff / "examples.json").is_file():
         parser.error(f"No examples.json in handoff folder: {args.handoff}")
     if args.output.exists():
         parser.error(f"Output folder already exists, choose a new one: {args.output}")
     stages = {name: load_stage(folder) for name, folder in args.stage}
-    groups = content_groups(args.handoff)
-    print("Check passed: every mean patch logit matches its saved logit")
+    if args.only_random_groups:
+        examples = json.loads((args.handoff / "examples.json").read_text(encoding="utf-8"))["examples"]
+        keep = {e["id"] for e in examples if "random_same_content_group" in e.get("selection_reasons", [])}
+        if not keep:
+            parser.error("No image in examples.json is marked random_same_content_group")
+        stages = {name: {model: {i: r for i, r in results.items() if i in keep} for model, results in stage.items()}
+                  for name, stage in stages.items()}
+        print(f"Using {len(keep)} images from random groups only")
+    loaded = set(next(iter(stages.values()))[MODELS[0]])
+    groups = {reference: members for reference, members in content_groups(args.handoff).items()
+              if set(members.values()) <= loaded}
+    print("Consistency check passed: every mean patch logit equals the logit stored in the same export "
+          "(checks file integrity and rounding, not the model; see verify_forward.py for that)")
     args.output.mkdir(parents=True)
     limits = {(name, model): symmetric_limit(stage[model]) for name, stage in stages.items() for model in MODELS}
     save_image_comparisons(stages, limits, args.output)
