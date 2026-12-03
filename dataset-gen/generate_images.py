@@ -22,6 +22,7 @@ MODEL_LABELS = {
     "sdxl_turbo": 3,
     "minimax_h3": 4,
     "qwen_image_2_1": 5,
+    "mage_flow": 6,
 }
 
 DEFAULT_SIZES = {
@@ -30,6 +31,7 @@ DEFAULT_SIZES = {
     "sdxl_turbo": 512,
     "minimax_h3": 1024,
     "qwen_image_2_1": 768,
+    "mage_flow": 768,
 }
 
 METADATA_FIELDS = ["path", "split", "index", "label_a", "label_b", "source", "caption"]
@@ -289,6 +291,60 @@ def build_workflow(model: str, prompt: str, seed: int, size: int) -> dict:
                 "inputs": {"samples": ["6", 0], "vae": ["3", 0]},
             },
             "8": {"class_type": "PreviewImage", "inputs": {"images": ["7", 0]}},
+        }
+
+    if model == "mage_flow":
+        return {
+            "1": {
+                "class_type": "UNETLoader",
+                "inputs": {
+                    "unet_name": "mage_flow_turbo_int8_convrot.safetensors",
+                    "weight_dtype": "default",
+                },
+            },
+            "2": {
+                "class_type": "CLIPLoader",
+                "inputs": {
+                    "clip_name": "qwen3vl_4b_int8_convrot.safetensors",
+                    "type": "mage",
+                },
+            },
+            "3": {
+                "class_type": "VAELoader",
+                "inputs": {"vae_name": "mage_flow_vae_bf16.safetensors"},
+            },
+            "4": {
+                "class_type": "CLIPTextEncode",
+                "inputs": {"clip": ["2", 0], "text": prompt},
+            },
+            "5": {
+                "class_type": "ConditioningZeroOut",
+                "inputs": {"conditioning": ["4", 0]},
+            },
+            "6": {
+                "class_type": "EmptyFlux2LatentImage",
+                "inputs": {"width": size, "height": size, "batch_size": 1},
+            },
+            "7": {
+                "class_type": "KSampler",
+                "inputs": {
+                    "model": ["1", 0],
+                    "positive": ["4", 0],
+                    "negative": ["5", 0],
+                    "latent_image": ["6", 0],
+                    "seed": seed,
+                    "steps": 4,
+                    "cfg": 1.0,
+                    "sampler_name": "euler",
+                    "scheduler": "simple",
+                    "denoise": 1.0,
+                },
+            },
+            "8": {
+                "class_type": "VAEDecode",
+                "inputs": {"samples": ["7", 0], "vae": ["3", 0]},
+            },
+            "9": {"class_type": "PreviewImage", "inputs": {"images": ["8", 0]}},
         }
 
     raise ValueError(f"Unknown model: {model}")
