@@ -1,21 +1,26 @@
+
 from pathlib import Path
 import json
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-RESULTS = REPO / "data" / "evaluation-results"
-OUT = REPO / "analysis" / "outputs" / "tables"
-OUT.mkdir(parents=True, exist_ok=True)
+RESULTS_DIR = REPO / "data" / "evaluation-results"
+OUTPUT_DIR = REPO / "analysis" / "outputs" / "tables"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 MODELS = ["deit3", "siglip2", "dinov3"]
 
 
 def main():
     rows = []
+
     for model in MODELS:
-        m = json.loads((RESULTS / f"{model}-finetuned" / "metrics.json").read_text())
+        path = RESULTS_DIR / f"{model}-finetuned" / "metrics.json"
+        m = json.loads(path.read_text())
+
         val = m["checkpoint_selection"]["validation"]
         test = m["metrics"]["seen_generators"]
+
         rows.append({
             "model": model,
             "selected_epoch": m["checkpoint_selection"]["epoch"],
@@ -28,12 +33,12 @@ def main():
         })
 
     df = pd.DataFrame(rows)
-    df.to_csv(OUT / "val_vs_test.csv", index=False)
+    df.to_csv(OUTPUT_DIR / "val_vs_test.csv", index=False)
 
     print("Validation vs test (seen generators) for fine-tuned models")
     print(df.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print()
-    print(f"Written to {OUT / 'val_vs_test.csv'}")
+    print(f"Written to {OUTPUT_DIR / 'val_vs_test.csv'}")
 
 
 if __name__ == "__main__":

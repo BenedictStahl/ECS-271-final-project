@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import json
 import numpy as np
@@ -5,9 +6,9 @@ import matplotlib.pyplot as plt
 import matplotlib as mpl
 
 REPO = Path(__file__).resolve().parents[1]
-HANDOFF = REPO / "data" / "evaluation-handoff"
-OUT = REPO / "analysis" / "outputs" / "figures"
-OUT.mkdir(parents=True, exist_ok=True)
+HANDOFF_DIR = REPO / "data" / "evaluation-handoff"
+OUTPUT_DIR = REPO / "analysis" / "outputs" / "figures"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 MODELS = ["deit3", "siglip2", "dinov3"]
 MODEL_LABELS = {"deit3": "DeiT3", "siglip2": "SigLIP2", "dinov3": "DINOv3"}
@@ -32,16 +33,18 @@ mpl.rcParams.update({
 
 
 def load_grid():
-    path = HANDOFF / "validation_grid_results.json"
+    path = HANDOFF_DIR / "validation_grid_results.json"
     runs = json.loads(path.read_text())
     best = {}
+
     for run in runs:
         best[(run["configuration"], run["model"])] = run["best_validation"]["auroc"]
+
     return best
 
 
 def save(fig, name):
-    fig.savefig(OUT / f"{name}.png")
+    fig.savefig(OUTPUT_DIR / f"{name}.png")
     plt.close(fig)
     print(f"  wrote {name}.png")
 
@@ -51,36 +54,46 @@ def plot_grid(best):
     x = np.arange(len(CONFIGS))
     width = 0.27
     offsets = [-width, 0, width]
+
     for i, model in enumerate(MODELS):
         vals = [best[(c, model)] for c in CONFIGS]
         best_idx = int(np.argmax(vals))
+
         colors = [MODEL_COLORS[model] if j != best_idx else MODEL_COLORS[model] for j in range(len(CONFIGS))]
         edges = ["white" if j != best_idx else "black" for j in range(len(CONFIGS))]
         widths_e = [0.5 if j != best_idx else 2.0 for j in range(len(CONFIGS))]
+
         for j in range(len(CONFIGS)):
-            ax.bar(x[j] + offsets[i], vals[j], width, color=colors[j], edgecolor=edges[j], linewidth=widths_e[j])
+            ax.bar(x[j] + offsets[i], vals[j], width, color=colors[j],
+                   edgecolor=edges[j], linewidth=widths_e[j])
+
     ax.set_xticks(x)
     ax.set_xticklabels([CONFIG_LABELS[c] for c in CONFIGS])
     ax.set_ylabel("Best validation AUROC (seen generators)")
     ax.set_title("Hyperparameter sweep across 4 configurations and 3 encoders")
     ax.set_ylim(0.98, 1.001)
+
     handles = [plt.Rectangle((0, 0), 1, 1, color=MODEL_COLORS[m]) for m in MODELS]
     handles.append(plt.Rectangle((0, 0), 1, 1, facecolor="white", edgecolor="black", linewidth=2.0))
     labels = [MODEL_LABELS[m] for m in MODELS] + ["best per model"]
+
     ax.legend(handles, labels, loc="lower left")
     ax.grid(True, axis="y", alpha=0.3)
+
     save(fig, "validation_grid")
 
 
 def main():
     best = load_grid()
     print("Best validation AUROC per (config, model):")
+
     for c in CONFIGS:
         row = "  " + c + ": " + "  ".join(f"{m}={best[(c, m)]:.4f}" for m in MODELS)
         print(row)
+
     print("\nMaking figure:")
     plot_grid(best)
-    print(f"\nFigure written to {OUT}")
+    print(f"\nFigure written to {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":

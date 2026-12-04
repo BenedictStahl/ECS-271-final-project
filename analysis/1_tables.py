@@ -1,11 +1,12 @@
+
 from pathlib import Path
 import json
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-RESULTS = REPO / "data" / "evaluation-results"
-OUT = REPO / "analysis" / "outputs" / "tables"
-OUT.mkdir(parents=True, exist_ok=True)
+RESULTS_DIR = REPO / "data" / "evaluation-results"
+OUTPUT_DIR = REPO / "analysis" / "outputs" / "tables"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 MODELS = ["deit3", "siglip2", "dinov3"]
 KINDS = ["frozen", "finetuned"]
@@ -13,42 +14,51 @@ COHORTS = ["all_generators", "seen_generators", "held_out_qwen"]
 GENERATORS = ["flux3", "sdxl_turbo", "z_image_turbo", "mage_flow", "qwen_image_2_1"]
 
 
-def load_all_metrics():
-    data = {}
+def load_metrics():
+    metrics = {}
+
     for model in MODELS:
         for kind in KINDS:
-            path = RESULTS / f"{model}-{kind}" / "metrics.json"
-            if not path.exists():
-                raise FileNotFoundError(f"missing {path}")
-            data[(model, kind)] = json.loads(path.read_text())
-    return data
+            file_path = RESULTS_DIR / f"{model}-{kind}" / "metrics.json"
+
+            if not file_path.exists():
+                raise FileNotFoundError(f"missing {file_path}")
+
+            with open(file_path, "r") as f:
+                metrics[(model, kind)] = json.load(f)
+
+    return metrics
 
 
-def build_metric_table(data, metric_name, cohorts):
+def make_table(data, metric, groups):
     rows = []
+
     for model in MODELS:
         for kind in KINDS:
-            m = data[(model, kind)]["metrics"]
+            values = data[(model, kind)]["metrics"]
             row = {"model": model, "kind": kind}
-            for cohort in cohorts:
-                row[cohort] = m[cohort][metric_name]
+
+            for group in groups:
+                row[group] = values[group][metric]
+
             rows.append(row)
+
     return pd.DataFrame(rows)
 
 
 def save_table(df, name):
-    csv_path = OUT / f"{name}.csv"
-    df.to_csv(csv_path, index=False)
-    return csv_path
+    file_path = OUTPUT_DIR / f"{name}.csv"
+    df.to_csv(file_path, index=False)
+    return file_path
 
 
 def main():
-    data = load_all_metrics()
+    data = load_metrics()
 
-    auroc = build_metric_table(data, "auroc", COHORTS)
-    bacc = build_metric_table(data, "balanced_accuracy", COHORTS)
-    fpr = build_metric_table(data, "real_false_positive_rate", COHORTS)
-    per_gen = build_metric_table(data, "auroc", GENERATORS)
+    auroc = make_table(data, "auroc", COHORTS)
+    bacc = make_table(data, "balanced_accuracy", COHORTS)
+    fpr = make_table(data, "real_false_positive_rate", COHORTS)
+    per_gen = make_table(data, "auroc", GENERATORS)
 
     save_table(auroc, "auroc")
     save_table(bacc, "balanced_accuracy")
@@ -58,13 +68,16 @@ def main():
     print("AUROC")
     print(auroc.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print()
+
     print("Balanced accuracy")
     print(bacc.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print()
+
     print("Real false positive rate")
     print(fpr.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print()
-    print(f"4 CSV tables written to {OUT}")
+
+    print(f"4 CSV tables written to {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":
