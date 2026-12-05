@@ -44,7 +44,7 @@ data/
     frozen_heads/<model>/linear_head.npz
     validation/predictions.csv    saved P(fake) for every model and stage
     validation/images/
-  dinov3-base/                    local DINOv3 base weights with MANIFEST.json
+  models/dinov3/                  local DINOv3 base weights with MANIFEST.json
 ```
 
 Do not commit the DINOv3 weights, the checkpoints or any images. The DINOv3 license does not allow redistributing the weights.
@@ -86,11 +86,11 @@ The script prints how many validation errors each variant makes.
 ```
 python xai/export_patch_scores.py --resources data/xai_resources \
     --examples data/xai_selection/examples.json --stage frozen \
-    --local-dino data/dinov3-base --output data/xai_maps/selection_frozen
+    --local-dino data/models/dinov3 --output data/xai_maps/selection_frozen
 
 python xai/export_patch_scores.py --resources data/xai_resources \
     --examples data/xai_selection/examples.json --stage finetuned \
-    --local-dino data/dinov3-base --output data/xai_maps/selection_finetuned
+    --local-dino data/models/dinov3 --output data/xai_maps/selection_finetuned
 ```
 
 Options: `--model deit3|siglip2|dinov3` for a single model, `--device cpu|mps|cuda:0`. Each recomputed P(fake) is compared with the saved prediction. The run stops if a difference exceeds `--abort-difference` (default 0.1), and `verification.json` reports the largest difference. Patch logits are computed in float64, because DINOv3's large values push float32 rounding past the team code's own check.
@@ -167,7 +167,7 @@ Options: `--direction fake|real|label`, `--top-fraction`, `--example-id`. Output
 
 ```
 python xai/deletion_test.py --resources data/xai_resources \
-    --examples data/xai_selection/examples.json --local-dino data/dinov3-base \
+    --examples data/xai_selection/examples.json --local-dino data/models/dinov3 \
     --output data/deletion_test --only-random-groups
 ```
 
@@ -189,7 +189,7 @@ Every real photo in the dataset is a JPEG of quality 75, every generated image a
 ```
 python xai/jpeg_control_test.py --resources data/xai_resources \
     --examples data/xai_selection/examples.json --only-random-groups \
-    --local-dino data/dinov3-base --output data/jpeg_control
+    --local-dino data/models/dinov3 --output data/jpeg_control
 ```
 
 Instead of `--examples`, `--validation-groups N` draws N random same-content groups directly from the validation set, which allows more real photos (`--validation-groups 300` gives 300 real and 1,200 generated images).
@@ -201,7 +201,7 @@ Options: `--qualities`, `--full-size-qualities` (an empty string skips a kind), 
 ### 9. Forward check
 
 ```
-python xai/verify_forward.py --resources data/xai_resources --local-dino data/dinov3-base --output data/forward_check
+python xai/verify_forward.py --resources data/xai_resources --local-dino data/models/dinov3 --output data/forward_check
 ```
 
 Per model and stage it takes up to 40 images whose saved P(fake) lies between 0.001 and 0.999 plus 10 random ones, and compares on the logit scale: the team's own `Detector.forward`, the export path behind every map, and the batched scorer of the deletion and JPEG tests, and all three with the saved predictions. Probabilities near 0 or 1 hide large logit differences, so this is the meaningful check for the fine-tuned models.
@@ -223,7 +223,7 @@ python xai/handoff_statistics.py --stage <handoff>/verified_examples --output da
 
 ```
 python xai/shuffle_test.py --resources data/xai_resources --validation-groups 300 \
-    --local-dino data/dinov3-base --output data/shuffle_test
+    --local-dino data/models/dinov3 --output data/shuffle_test
 ```
 
 Every image is scored as it is and with the 196 patches of its crop in three random orders. Shuffling keeps each patch's content but destroys objects and layout. The shuffle uses the grid of the patch embedding, so every token gets exactly the same pixels as before and only its position and neighbours change. If the AUC stays near the original, the information that separates the classes sits in single patches.
@@ -232,7 +232,7 @@ Compression traces are local too. To separate them from generator traces, add th
 
 ```
 python xai/shuffle_test.py --resources data/xai_resources --validation-groups 1500 --full-size-quality 75 \
-    --local-dino data/dinov3-base --output data/shuffle_test_full
+    --local-dino data/models/dinov3 --output data/shuffle_test_full
 ```
 
 `shuffle_summary.md` then has a table "Mean over shuffle orders" with AUC, median generated logit and fake rate before and after shuffling, once for the originals and once for full-size JPEG 75.

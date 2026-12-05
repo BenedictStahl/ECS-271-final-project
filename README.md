@@ -204,7 +204,7 @@ and sigmoid on the scalar output. The classification threshold is 0.5.
 | `scripts/run_jpeg_validation.py` | GPU launcher; use the fresh config prepared below with one or two GPUs. |
 | `scripts/check_jpeg_control.py` | Earlier frozen-only full-image JPEG75 diagnostic. |
 | `analysis/` | Tables, grouped confidence intervals and figures. Input paths are defined near the top of each script. |
-| `xai/` | Patch maps and explanation checks; see `xai/README.md` for resource layout and commands. |
+| `xai/` | Patch maps and explanation checks; see [xai/README.md](xai/README.md) for resource layout and commands. |
 
 After training and validation-based selection, prepare XAI resources first,
 then evaluation and JPEG resources using the examples below.
@@ -217,6 +217,12 @@ change those paths if you used other output names or selected other configuratio
 Use the `best.pt` and `validation_predictions.jsonl` from the same selected run.
 Frozen predictions come from the corresponding `--defer-test` head-fitting run.
 No test/Qwen images are needed for these XAI scripts.
+
+Because the head is a linear layer on mean-pooled patch tokens, the image logit
+is exactly the mean of 196 per-patch logits (`logit = mean(w · h_i + b)`). The
+maps are therefore exact attributions without gradients or approximation. The
+XAI scripts run on CPU; `requirements-training-mac.txt` is sufficient. Method,
+all checks and their interpretation are described in [xai/README.md](xai/README.md).
 
 Create this layout under `data/xai_resources/`:
 
@@ -323,8 +329,8 @@ Select examples and export frozen/fine-tuned maps:
 .\.venv\Scripts\python.exe xai\export_patch_scores.py --resources data\xai_resources --examples data\xai_selection\examples.json --stage finetuned --local-dino data\models\dinov3 --base-cache-root . --device cpu --output data\xai_maps\finetuned
 ```
 
-Use new output directories on reruns. See `xai/README.md` for comparisons and
-explanation checks. The JPEG config below uses these same validation resources.
+Use new output directories on reruns. See [xai/README.md](xai/README.md) for
+comparisons and explanation checks. The JPEG config below uses these same validation resources.
 
 ### Prepare replacement and Defactify test evaluation
 
