@@ -1,4 +1,4 @@
-"""Run two approved initial fine-tunes at once, queueing DINO on the first free GPU."""
+"""Run initial fine-tunes on two GPUs, starting DINO when either GPU is free."""
 import argparse
 from datetime import datetime, timezone
 import hashlib

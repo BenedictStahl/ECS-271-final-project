@@ -16,8 +16,8 @@ from training_augmentation import augment_crop, augmentation_config, checked_vie
 try:
     import numpy as np
     import torch
-    from train_probe import training_view, image_transform, image_crop, image_normalization
-    from fit_probe import canonical_cache_rows, include_training_views, validate_splits
+    from extract_features import training_view, image_transform, image_crop, image_normalization
+    from train_frozen_head import canonical_cache_rows, include_training_views, validate_splits
 except ModuleNotFoundError as error:
     if error.name not in {"numpy", "torch", "torchvision", "pyarrow", "sklearn"}:
         raise
@@ -136,7 +136,7 @@ class AugmentationTests(unittest.TestCase):
                 if config:
                     provenance["augmentation"] = config
                 (folder / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
-            command = [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts/fit_probe.py"),
+            command = [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts/train_frozen_head.py"),
                        "--cache", str(root / "base"), "--cache", str(root / "views"),
                        "--manifest", str(root / "manifest.json"), "--output", str(root / "output"), "--defer-test"]
             result = subprocess.run(command, capture_output=True, text=True)

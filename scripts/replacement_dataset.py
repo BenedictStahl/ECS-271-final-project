@@ -1,4 +1,4 @@
-"""Prepare a replacement-dataset inventory; preserve supplied splits, without approving them."""
+"""Index replacement images and metadata, preserving the supplied splits."""
 import argparse
 from collections import Counter, defaultdict
 import csv
@@ -77,7 +77,7 @@ def prepare_rows(folder, reference_map, metadata_path=None, image_roots=None):
             raise ValueError(f"Missing synthetic metadata: {relative}")
         if supplied and int(supplied["index"]) != index:
             raise ValueError(f"Metadata index mismatch: {relative}")
-        # Conservative shared-content flag. A caption is not a unique photo ID.
+        # Flag matching captions; they need not identify the same photo.
         caption_group = hashlib.sha256(reference["original_caption"].encode()).hexdigest()
         records.append({"id": "replacement:" + relative, "path": relative,
                         "split": split, "source": source, "target": int(source != "real"),

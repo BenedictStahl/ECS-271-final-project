@@ -1,4 +1,4 @@
-"""Original-Defactify test adapter and pre-inference eligibility audit; no model code."""
+"""Audit original Defactify test images and load eligible rows for evaluation."""
 from collections import Counter, defaultdict
 import hashlib
 import io
@@ -11,7 +11,7 @@ from torch.utils.data import IterableDataset, get_worker_info
 
 from dataset_io import REPO_ROOT, DATASET_REVISION, SOURCE_NAMES, split_files
 from finetune import load_inputs
-from train_probe import image_transform
+from extract_features import image_transform
 
 
 def digest(content):
@@ -44,7 +44,7 @@ def eligible_rows(records):
 
 
 def prepare(directory, output):
-    """Conservative, score-independent audit. Writes a new metadata-only manifest."""
+    """Write an eligibility manifest without running model inference."""
     if output.exists():
         raise ValueError('Choose a new audit manifest path')
     if directory.resolve().name != 'data' or directory.resolve().parent.name != DATASET_REVISION:
@@ -74,7 +74,8 @@ def prepare(directory, output):
             forbidden_captions.add(r['caption'].strip())
     records, groups = [], defaultdict(list)
     for path, offset, r in test_rows(directory):
-        content = r['Image']['bytes']; caption = r['Caption'].strip()
+        content = r['Image']['bytes']
+        caption = r['Caption'].strip()
         image_id = f'{path.name}:{offset}'
         record = dict(id=image_id,split='test',source=SOURCE_NAMES[r['Label_B']],target=r['Label_A'],
                       sha256=digest(content),pixel_sha256=pixels(content),
@@ -148,7 +149,8 @@ class DefactifyImages(IterableDataset):
             key = f'{path.name}:{offset}'
             if key not in wanted:
                 continue
-            i,row = wanted[key];content = raw['Image']['bytes']
+            i, row = wanted[key]
+            content = raw['Image']['bytes']
             if digest(content) != row['sha256'] or SOURCE_NAMES[raw['Label_B']] != row['source'] or raw['Label_A'] != row['target']:
                 raise ValueError('Parquet image/label differs from audit')
             with Image.open(io.BytesIO(content)) as image:

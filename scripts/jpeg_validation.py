@@ -1,4 +1,4 @@
-"""Locked four-condition validation inference and paired family analysis."""
+"""Evaluate four JPEG conditions and compare results with paired family bootstrap."""
 import argparse
 from collections import Counter
 import csv
@@ -19,7 +19,7 @@ from sklearn.metrics import roc_auc_score
 
 from dataset_io import REPO_ROOT
 from finetune import load_inputs, load_finetuned, worker_init
-from train_probe import load_encoder, image_crop, image_normalization, patch_tokens
+from extract_features import load_encoder, image_crop, image_normalization, patch_tokens
 
 CONDITIONS = ['original', 'full_jpeg75', 'crop_jpeg75', 'crop_jpeg50']
 SOURCES = ['real', 'flux3', 'sdxl_turbo', 'z_image_turbo', 'mage_flow']
@@ -172,7 +172,7 @@ def inference(args):
                 raise ValueError('Nonfinite logits')
             return logits.cpu().numpy(), logits.sigmoid().cpu().numpy()
 
-    # One fixed original from every source, plus all of its conditions. No selection by prediction.
+    # Check one image per source under every condition, independent of predictions.
     probe_rows = [next(r for r in rows if r['source'] == source) for source in SOURCES]
     probe = Views(resources, probe_rows, args.model)
     max_probe_error = 0.
@@ -297,12 +297,14 @@ def analyze(args):
                 for d, draw in enumerate(draws):
                     for k in range(4):
                         values = evaluators[k](draw[mm])
-                        for metric,value in values.items(): samples[metric][d,k] = value
+                        for metric, value in values.items():
+                            samples[metric][d,k] = value
                 cells = {}
                 for k,c in enumerate(CONDITIONS):
                     point = estimates[k]
                     point['probability_auroc'] = float(roc_auc_score(yy,pp[:,k]))
-                    pred = vv[:,k]>=0; original_pred=vv[:,0]>=0
+                    pred = vv[:,k]>=0
+                    original_pred = vv[:,0]>=0
                     cells[c] = dict(n=len(yy),metrics=point,confusion_matrix_real_fake=[
                         [int(((yy==0)&~pred).sum()),int(((yy==0)&pred).sum())],
                         [int(((yy==1)&~pred).sum()),int(((yy==1)&pred).sum())]],
@@ -321,7 +323,8 @@ def analyze(args):
         for cohort in ['all_seen']+SOURCES[1:]:
             values={}
             for metric in ['auroc','balanced_accuracy','real_fpr','fake_tpr']:
-                f=bootstrap[f'{model}-frozen',cohort][metric];t=bootstrap[f'{model}-finetuned',cohort][metric]
+                f = bootstrap[f'{model}-frozen',cohort][metric]
+                t = bootstrap[f'{model}-finetuned',cohort][metric]
                 delta=(t-t[:,[0]])-(f-f[:,[0]])
                 values[metric]={c:dict(interval=np.percentile(delta[:,k],[2.5,97.5]).tolist(),point=
                     report[f'{model}-finetuned'][cohort][c]['changes'][metric]['point']-
@@ -335,7 +338,8 @@ def analyze(args):
         '', '| Variant | Condition | Logit AUROC | Balanced accuracy | Real FPR | Fake TPR |','|---|---|---:|---:|---:|---:|']
     for key,cells in report.items():
         for condition,cell in cells['all_seen'].items():
-            m=cell['metrics'];lines.append(f"| {key} | {condition} | {m['auroc']:.6f} | {m['balanced_accuracy']:.4%} | {m['real_fpr']:.4%} | {m['fake_tpr']:.4%} |")
+            m = cell['metrics']
+            lines.append(f"| {key} | {condition} | {m['auroc']:.6f} | {m['balanced_accuracy']:.4%} | {m['real_fpr']:.4%} | {m['fake_tpr']:.4%} |")
     lines += ['', 'All per-source estimates and paired intervals are in metrics.json. No models or thresholds were tuned. No Qwen/test images were scored.']
     (args.output/'REPORT.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     write(args.output/'COMPLETE.json',dict(status='complete',images=7500,predictions=180000,finished_utc=datetime.now(timezone.utc).isoformat()))
@@ -351,9 +355,11 @@ def main():
     p.add_argument('--device',default='cuda:0')
     args=p.parse_args()
     if args.action=='infer':
-        if not args.model or not args.stage:p.error('infer requires model and stage')
+        if not args.model or not args.stage:
+            p.error('infer requires model and stage')
         inference(args)
     else:analyze(args)
 
 
-if __name__=='__main__':main()
+if __name__ == '__main__':
+    main()

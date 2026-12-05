@@ -15,7 +15,7 @@ from torch import nn
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from finetune import (Detector, encoder_parts, optimizer_groups, balanced_loss,
                       schedule_factor, ImageViews, restore_delta, save_checkpoint, load_finetuned, backward_step)
-from train_probe import CHECKPOINTS
+from extract_features import CHECKPOINTS
 
 
 class FakeEncoder(nn.Module):

@@ -55,7 +55,7 @@ For every JPEG intervention explicitly set Pillow `subsampling=2` (4:2:0),
 chain quality 50 after quality 75 or crop interventions after full-size ones.
 No augmentation, denoising, sharpening, additional resize after crop JPEG, or
 metadata-dependent model input. Common geometry is short-edge 224 bicubic
-antialias then center crop 224, exactly as in train_probe.image_crop.
+antialias then center crop 224, exactly as in extract_features.image_crop.
 
 Record Pillow/torch/torchvision/transformers/timm/numpy/sklearn versions and the
 JPEG codec version, GPU identities, precision, batch size, source commit and dirty

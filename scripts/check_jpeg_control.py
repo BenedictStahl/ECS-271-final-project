@@ -1,7 +1,6 @@
-"""One predeclared validation-only JPEG-75 diagnostic; frozen models, no fitting.
+"""Compare frozen-model validation predictions before and after full-image JPEG75.
 
-Decode/EXIF-orient/RGB -> in-memory JPEG75, 4:2:0 -> existing resize/crop/normalization.
-Re-run originals in the same inference path and compare with saved baseline outputs.
+Re-encode oriented RGB images at 4:2:0 before the usual encoder preprocessing.
 """
 import argparse
 from collections import Counter
@@ -20,8 +19,8 @@ from torch.utils.data import Dataset, DataLoader
 
 from dataset_io import REPO_ROOT
 from finetune import load_inputs, sha, worker_init
-from fit_probe import metrics
-from train_probe import load_encoder, encode, image_transform, CHECKPOINTS
+from train_frozen_head import metrics
+from extract_features import load_encoder, encode, image_transform, CHECKPOINTS
 
 PLAN = dict(quality=75, subsampling=2, optimize=False, progressive=False,
             transform_order="decode -> EXIF/RGB -> JPEG75 at native oriented dimensions -> existing encoder preprocessing",

@@ -1,9 +1,6 @@
-"""Fit a balanced logistic linear head from cached features and an explicit split manifest.
+"""Fit a class-balanced logistic head using cached features and a reviewed manifest.
 
-Manifest JSON: {"held_out_generator": "...",
-"splits": {"train": [image IDs], "validation": [image IDs], "test": [image IDs]}}.
-Supplemental cache provenance identifies which images were newly generated.
-Do not create this manifest until related generations/perturbations are grouped.
+The manifest specifies the held-out generator and image IDs for each split.
 """
 import argparse
 import copy
@@ -62,8 +59,7 @@ def validate_splits(rows, manifest, supplemental_ids):
                     raise ValueError("Reviewed family is not authorized by this manifest")
                 if row["source"] == "real" and row["sha256"] != approval["real_sha256"]:
                     raise ValueError("Reviewed real-image hash changed")
-            # Exact caption equality remains a conservative guard unless the
-            # recorded visual review established distinct photo identities.
+            # Group equal captions unless visual review confirmed distinct photos.
             caption = None if reviewed else row.get("caption")
             for value, groups in ((row["sha256"], hash_splits), (caption, caption_splits),
                                   (row.get("reference_id"), reference_splits),
@@ -91,10 +87,9 @@ def check_manifest_status(manifest, allow_pilot=False):
 
 
 def canonical_cache_rows(rows, expected):
-    """Reuse features for unchanged images while adopting the reviewed grouping.
+    """Validate cached image identities and apply current reviewed grouping.
 
-    This also permits later additive caches without rerunning old image features.
-    Encoder/pooling/transform compatibility is checked separately.
+    Encoder, pooling, and transform compatibility are checked separately.
     """
     if expected is None:
         if any(r.get("parent_id") for r in rows):
@@ -118,7 +113,7 @@ def canonical_cache_rows(rows, expected):
 
 
 def include_training_views(rows, manifest):
-    """Add only views whose ORIGINAL parent is permitted by this holdout manifest."""
+    """Include augmented views only for parents in the training split."""
     by_id = {r["id"]: r for r in rows}
     if len(by_id) != len(rows):
         raise ValueError("Repeated original/view IDs across caches")
@@ -220,8 +215,7 @@ def main():
     indices = validate_splits(rows, expanded_manifest, supplemental_ids)
     x = np.concatenate(arrays)
     y = np.array([row["target"] for row in rows])
-    # Scaling uses training rows only. No hyperparameter/threshold search yet:
-    # fixed C=1 and probability threshold 0.5 keep this first baseline simple.
+    # Fit scaling and classification on training rows only; C and threshold are fixed.
     head = make_pipeline(StandardScaler(), LogisticRegression(C=1, class_weight="balanced", max_iter=2000))
     started = time.perf_counter()
     with threadpool_limits(limits=args.cpu_threads), warnings.catch_warnings():

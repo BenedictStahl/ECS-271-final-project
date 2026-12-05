@@ -26,7 +26,7 @@ class JPEGValidationTests(unittest.TestCase):
 
     def test_jpeg_branches_start_independently(self):
         import io
-        from train_probe import image_crop
+        from extract_features import image_crop
         image=Image.fromarray(np.random.default_rng(42).integers(0,256,(280,360,3),dtype=np.uint8))
         before=np.array(image).copy();views=crops(image)
         self.assertEqual(len(views),4)

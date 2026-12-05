@@ -1,4 +1,4 @@
-"""Apply reviewed reference families and build shared leave-one-generator-out manifests."""
+"""Apply reference-family reviews and build generator-holdout manifests."""
 import argparse
 from collections import Counter, defaultdict
 import hashlib
@@ -13,7 +13,7 @@ def sha256(path):
 
 
 def verify_additive_rows(previous, current):
-    """A later delivery may add rows, but cannot silently change reviewed inputs."""
+    """Check that a later delivery preserves existing rows."""
     by_id = {r["id"]: r for r in current}
     keys = ("id", "path", "sha256", "split", "source", "target", "reference_id", "reference_caption", "content_group_id")
     for old in previous:
@@ -23,7 +23,7 @@ def verify_additive_rows(previous, current):
 
 
 def apply_review(rows, review, review_hash):
-    """Bind review decisions to real-file hashes, then propagate to every generator."""
+    """Verify reviewed references and apply exclusions and family assignments."""
     overrides = review["reference_family_overrides"]
     real = {r["reference_id"]: r for r in rows if r["source"] == "real"}
     if len(real) != sum(r["source"] == "real" for r in rows):
@@ -60,7 +60,7 @@ def apply_review(rows, review, review_hash):
 
 
 def make_manifests(rows, generators, review, review_hash):
-    from fit_probe import validate_splits
+    from train_frozen_head import validate_splits
 
     generators = list(generators)
     expected = {r["reference_id"] for r in rows if r["source"] == "real"}

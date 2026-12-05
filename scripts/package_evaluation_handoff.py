@@ -10,7 +10,7 @@ import zipfile
 import torch
 
 from dataset_io import REPO_ROOT
-from train_probe import CHECKPOINTS
+from extract_features import CHECKPOINTS
 
 
 def sha(path):

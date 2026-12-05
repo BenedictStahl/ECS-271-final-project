@@ -1,7 +1,7 @@
-"""Fine-tune selected final blocks using reviewed image splits; never score test.
+"""Fine-tune final encoder blocks and a linear head on reviewed train/validation splits.
 
-Actions are explicit: smoke runs a tiny diagnostic; train runs the full recipe.
-Checkpoints contain trainable deltas, so loading requires the exact pretrained base.
+Use smoke for a small integration check or train for the configured run.
+Checkpoints store updated parameters and require the original pretrained base.
 """
 import argparse
 from collections import Counter
@@ -21,8 +21,8 @@ from torch.nn import functional as F
 from torch.utils.data import Dataset, DataLoader
 
 from dataset_io import REPO_ROOT
-from fit_probe import validate_splits, metrics
-from train_probe import CHECKPOINTS, load_encoder, image_transform, training_view, patch_tokens, patch_scores
+from train_frozen_head import validate_splits, metrics
+from extract_features import CHECKPOINTS, load_encoder, image_transform, training_view, patch_tokens, patch_scores
 from training_augmentation import augmentation_config
 
 
@@ -103,9 +103,9 @@ def balanced_loss(logits, targets, parent_weights, class_weights):
 
 
 def backward_step(model, optimizer, scaler, loss, clip):
-    """Return (norm, None) on update, or (None, old_scale) on recoverable AMP overflow.
+    """Return the gradient norm, or the previous loss scale after AMP overflow.
 
-    Caller retries the same batch after overflow; optimizer/scheduler must not advance.
+    On overflow, the caller retries the batch without advancing the scheduler.
     """
     scaler.scale(loss).backward()
     scaler.unscale_(optimizer)
@@ -249,7 +249,7 @@ def restore_delta(model, checkpoint):
 
 
 def load_finetuned(path, device, local_dino=None):
-    """Reconstruct exact base + trained delta for inference/XAI; no baseline head needed."""
+    """Load the pretrained encoder and saved updates for inference."""
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     metadata = checkpoint["metadata"]
     name = metadata["model"]
@@ -444,7 +444,7 @@ def main():
             names = {n for n, p in model.named_parameters() if any(p is q for q in block.parameters())}
             if not changed.intersection(names):
                 raise RuntimeError("A selected block/norm/head did not update")
-        # Reload into a fresh original encoder, not merely back into the same model.
+        # Verify checkpoint loading into a fresh encoder.
         saved = torch.load(args.output / "smoke.pt", map_location="cpu", weights_only=True)
         reloaded = load_finetuned(args.output / "smoke.pt", device, args.local_dino)
         for name, parameter in reloaded.named_parameters():

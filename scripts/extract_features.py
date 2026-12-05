@@ -1,7 +1,6 @@
-"""Frozen image encoders: check real weights or cache features before fitting a head.
+"""Load frozen encoders and cache mean-patch features.
 
-No split selection or classifier training is performed yet. Cache published splits
-as supplied; a later, reviewed manifest must select leakage-safe training rows.
+Use train_frozen_head.py with a reviewed split manifest to train a classifier.
 """
 import argparse
 import hashlib
@@ -35,7 +34,7 @@ def load_encoder(name, device, offline=False, local_checkpoint=None):
     from huggingface_hub import snapshot_download
 
     repo, revision = CHECKPOINTS[name]
-    # An explicit, hash-checked local DINO delivery requires no Hub connection.
+    # Load the verified local DINO checkpoint without Hub access.
     if local_checkpoint is not None:
         if name != "dinov3":
             raise ValueError("Explicit local checkpoint currently supports DINOv3 only")
@@ -78,7 +77,7 @@ def load_encoder(name, device, offline=False, local_checkpoint=None):
 
 
 def image_crop(image):
-    """The exact RGB crop explained by the 14x14 score grid, before normalization."""
+    """Return the RGB 224x224 crop used for inference and patch maps."""
     image = ImageOps.exif_transpose(image).convert("RGB")
     image = transforms.Resize(224, interpolation=InterpolationMode.BICUBIC, antialias=True)(image)
     return transforms.CenterCrop(224)(image)
@@ -99,7 +98,7 @@ def image_transform(name):
 
 
 def training_view(image, name, row, view_number):
-    """Reusable for cache extraction and fine-tuning; no augmentation in encoder code."""
+    """Apply the shared crop, seeded augmentation, and encoder normalization."""
     from training_augmentation import augment_crop
     crop, details = augment_crop(image_crop(image), row["id"], view_number, row["split"])
     # Geometry/augmentation is shared; checkpoint-specific normalization comes last.
@@ -142,7 +141,7 @@ def encode(model, name, images, device, verify_xai=False):
         tokens = patch_tokens(model, name, images).float()
         features = tokens.mean(dim=1)
     if verify_xai:
-        # A deterministic diagnostic head, not a trained detector.
+        # Check the patch-score identity with fixed diagnostic weights.
         weight = torch.linspace(-0.1, 0.1, 768, device=device)
         scores, logits = patch_scores(tokens, weight, 0.25)
         torch.testing.assert_close(features @ weight + 0.25, logits)
@@ -169,11 +168,7 @@ def dataset_rows(data_dir):
 
 
 def supplemental_rows(folder):
-    """Expected layout: root/generator_name/image.jpg (nested folders allowed).
-
-    All files are synthetic. This inventories them without assigning splits.
-    Related generations must still be grouped before a final split is made.
-    """
+    """Read synthetic images from generator-named folders, leaving splits unassigned."""
     folder = Path(folder).resolve()
     if not folder.is_dir():
         raise FileNotFoundError(folder)
@@ -233,7 +228,7 @@ def main():
                 or previous["transform"] != str(transform) or previous.get("limit") is not None
                 or previous.get("augmentation")):
             raise ValueError("Incompatible original feature cache")
-        from fit_probe import canonical_cache_rows
+        from train_frozen_head import canonical_cache_rows
         canonical = {r["id"]: r for r in map(json.loads, args.replacement.read_text(encoding="utf-8").splitlines())}
         old_rows = list(map(json.loads, (args.reuse_cache / "rows.jsonl").read_text(encoding="utf-8").splitlines()))
         canonical_cache_rows(old_rows, canonical)

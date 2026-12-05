@@ -1,11 +1,11 @@
-"""Inventory exact duplicates and caption overlap; do not assign final splits."""
+"""Report duplicate files and captions shared across dataset splits."""
 import argparse
 from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
 
-from train_probe import dataset_rows
+from extract_features import dataset_rows
 from dataset_io import DEFAULT_DATA_DIR
 
 
