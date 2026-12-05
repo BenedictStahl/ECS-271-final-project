@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from build_holdout_manifests import apply_review, make_manifests, verify_additive_rows
 try:
-    from fit_probe import canonical_cache_rows, check_manifest_status, validate_splits
+    from train_frozen_head import canonical_cache_rows, check_manifest_status, validate_splits
 except ModuleNotFoundError as error:
     if error.name not in {"numpy", "sklearn"}:
         raise

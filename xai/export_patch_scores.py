@@ -173,7 +173,10 @@ def export_model(team_code, args, model, examples, image_root, device, saved_pre
 class TeamCode:
     def __init__(self, code_folder, base_cache_root):
         sys.path.insert(0, str(code_folder.resolve()))
-        import train_probe
+        if (code_folder / "extract_features.py").is_file():
+            import extract_features as train_probe
+        else:
+            import train_probe  # Older handoff packages use this name.
         from finetune import load_finetuned
         train_probe.REPO_ROOT = base_cache_root.resolve()
         self.train_probe = train_probe

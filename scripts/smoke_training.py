@@ -1,6 +1,6 @@
-"""Exercise every encoder and candidate holdout on a tiny, separate real-image subset.
+"""Check caching and probe fitting for each encoder and holdout on a tiny subset.
 
-These runs check the pipeline, not model quality or the final holdout choice.
+This integration check does not measure model quality.
 """
 import argparse
 from collections import defaultdict
@@ -65,7 +65,7 @@ def main():
         extra = ["--local-checkpoint", args.local_dino] if model == "dinov3" else []
         base, views = args.output / model / "base", args.output / model / "views"
         for folder, augmentation in ((base, []), (views, ["--augment-views", "1"])):
-            run(scripts / "train_probe.py", "cache", "--model", model, "--replacement", index,
+            run(scripts / "extract_features.py", "cache", "--model", model, "--replacement", index,
                 "--offline", "--batch-size", "8", "--output", folder, *extra, *augmentation)
         view_rows = read_rows(views / "rows.jsonl")
         assert all(r["split"] == "train" for r in view_rows)
@@ -77,7 +77,7 @@ def main():
                   "augmented_features": list(np.load(views / "features.npy").shape), "holdouts": {}}
         for manifest in manifests:
             output = args.output / model / manifest.stem
-            run(scripts / "fit_probe.py", "--cache", base, "--cache", views,
+            run(scripts / "train_frozen_head.py", "--cache", base, "--cache", views,
                 "--manifest", manifest, "--allow-pilot", "--output", output)
             metrics = json.loads((output / "metrics.json").read_text(encoding="utf-8"))
             augmentation = metrics["augmentation"]

@@ -1,4 +1,4 @@
-"""Shared deterministic training views for feature caching and later fine-tuning."""
+"""Deterministic training views shared by feature caching and fine-tuning."""
 import hashlib
 import json
 from pathlib import Path
@@ -24,11 +24,9 @@ def augmented_id(parent_id, view_number):
 
 
 def augment_crop(crop, parent_id, view_number, split):
-    """Use this SAME function for fixed cached views or epoch-varying fine-tuning views.
+    """Augment a training crop using its parent ID and view number (starting at 1).
 
-    view_number starts at 1. Callers leave validation/test and original views alone.
-    No dataset/model selection occurs here. Frozen features may be precomputed for
-    every supplied train source; each fit selects ONLY views of its allowed parents.
+    Cache extraction and fine-tuning use this function to produce identical views.
     """
     if split != "train":
         raise ValueError("Augmentation is training-only")
@@ -49,7 +47,7 @@ def augment_crop(crop, parent_id, view_number, split):
 
 
 def checked_view_row(row, parent):
-    """Bind cache view identity to its unchanged original image, without trusting view labels."""
+    """Validate a cached view against its original training image."""
     number = row.get("augmentation_view")
     if type(number) is not int or number < 1 or parent["split"] != "train" or row["split"] != "train":
         raise ValueError("Invalid training augmentation view")

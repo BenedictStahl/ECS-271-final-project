@@ -1,4 +1,4 @@
-"""Verify a portable handoff or explicitly evaluate locked models on its test set."""
+"""Verify evaluation assets or score the selected models on test images."""
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
@@ -14,8 +14,8 @@ from torch.utils.data import Dataset, DataLoader
 
 from dataset_io import REPO_ROOT
 from finetune import load_finetuned, worker_init
-from fit_probe import metrics
-from train_probe import load_encoder, image_transform, encode
+from train_frozen_head import metrics
+from extract_features import load_encoder, image_transform, encode
 
 
 def checksum(path):

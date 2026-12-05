@@ -1,4 +1,4 @@
-"""Continue the approved 12-run grid, checking both GPUs every three minutes."""
+"""Continue the November 27 grid from existing runs, with one job per GPU."""
 import hashlib
 import json
 import os

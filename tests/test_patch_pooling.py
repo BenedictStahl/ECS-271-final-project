@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 try:
     import torch
-    from train_probe import patch_tokens, patch_scores
+    from extract_features import patch_tokens, patch_scores
 except ModuleNotFoundError as error:
     if error.name not in {"torch", "torchvision", "numpy", "pyarrow"}:
         raise

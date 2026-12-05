@@ -39,7 +39,7 @@ Expected data layout (everything under `data/` is gitignored and must stay out o
 ```
 data/
   xai_resources/                  shared by the team, not public
-    code/                         team code (train_probe.py, finetune.py)
+    code/                         team code (extract_features.py, finetune.py; older packages use train_probe.py)
     checkpoints/<model>-finetuned.pt
     frozen_heads/<model>/linear_head.npz
     validation/predictions.csv    saved P(fake) for every model and stage

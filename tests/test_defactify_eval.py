@@ -15,7 +15,7 @@ import pyarrow.parquet as pq
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from defactify_eval import test_rows as original_rows, DefactifyImages, digest, pixels, eligible_rows
 from evaluate_handoff import cohort_metrics
-from train_probe import image_transform
+from extract_features import image_transform
 
 
 class DefactifyTests(unittest.TestCase):

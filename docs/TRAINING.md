@@ -55,10 +55,10 @@ verified against the supplied manifest, not independently fetched remote hashes.
 For first DeiT/SigLIP downloads omit --offline; later runs can use their local cache.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\train_probe.py check --model dinov3 --offline --local-checkpoint ..\dino_inspection_2026-11-25\dinov3-base --replacement data\replacement-holdouts-2026-11-25\index.jsonl
-.\.venv\Scripts\python.exe scripts\train_probe.py cache --model deit3 --offline --replacement data\replacement-holdouts-2026-11-25\index.jsonl --reuse-cache data\features\deit3-replacement-mean --output data\features\deit3-missing-NEW
-.\.venv\Scripts\python.exe scripts\train_probe.py cache --model dinov3 --offline --local-checkpoint ..\dino_inspection_2026-11-25\dinov3-base --replacement data\replacement-holdouts-2026-11-25\index.jsonl --output data\features\dinov3-original-NEW
-.\.venv\Scripts\python.exe scripts\train_probe.py cache --model deit3 --offline --replacement data\replacement-holdouts-2026-11-25\index.jsonl --augment-views 1 --output data\features\deit3-aug1-NEW
+.\.venv\Scripts\python.exe scripts\extract_features.py check --model dinov3 --offline --local-checkpoint ..\dino_inspection_2026-11-25\dinov3-base --replacement data\replacement-holdouts-2026-11-25\index.jsonl
+.\.venv\Scripts\python.exe scripts\extract_features.py cache --model deit3 --offline --replacement data\replacement-holdouts-2026-11-25\index.jsonl --reuse-cache data\features\deit3-replacement-mean --output data\features\deit3-missing-NEW
+.\.venv\Scripts\python.exe scripts\extract_features.py cache --model dinov3 --offline --local-checkpoint ..\dino_inspection_2026-11-25\dinov3-base --replacement data\replacement-holdouts-2026-11-25\index.jsonl --output data\features\dinov3-original-NEW
+.\.venv\Scripts\python.exe scripts\extract_features.py cache --model deit3 --offline --replacement data\replacement-holdouts-2026-11-25\index.jsonl --augment-views 1 --output data\features\deit3-aug1-NEW
 ```
 
 --reuse-cache validates compatibility/IDs/hashes and skips existing original IDs.
@@ -94,7 +94,7 @@ DeiT caches; repeat for SigLIP, substituting its cache names. DINO uses its sing
 original cache plus dinov3-aug1, without an older replacement-mean cache.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\fit_probe.py --cache data\features\deit3-replacement-mean --cache data\features\full-replacement-2026-11-25\deit3-original --cache data\features\full-replacement-2026-11-25\deit3-aug1 --manifest data\replacement-holdouts-2026-11-25\holdout-qwen_image_2_1.json --output data\runs\deit3-qwen-NEW --defer-test --cpu-threads 4
+.\.venv\Scripts\python.exe scripts\train_frozen_head.py --cache data\features\deit3-replacement-mean --cache data\features\full-replacement-2026-11-25\deit3-original --cache data\features\full-replacement-2026-11-25\deit3-aug1 --manifest data\replacement-holdouts-2026-11-25\holdout-qwen_image_2_1.json --output data\runs\deit3-qwen-NEW --defer-test --cpu-threads 4
 ```
 
 --defer-test is essential for the current stage: test identities are validated,
@@ -194,7 +194,7 @@ from finetune import load_finetuned  # add scripts/ to your import path
 model = load_finetuned("path/to/best.pt", torch.device("cuda:0"),
                        local_dino="path/to/dinov3-base")  # DINO only; omit for other encoders
 model.eval()
-# Use train_probe.image_transform(model.name), then model(image_batch) inside
+# Use extract_features.image_transform(model.name), then model(image_batch) inside
 # inference_mode + CUDA FP16 autocast as in finetune.evaluate.
 # For patch maps use model.encoder and model.head with the existing patch_scores.
 ```

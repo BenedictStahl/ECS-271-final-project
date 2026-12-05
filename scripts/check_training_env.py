@@ -22,11 +22,10 @@ def check_gpu(device):
 
 def check_models(device):
     import timm
-    from train_probe import patch_tokens, patch_scores
+    from extract_features import patch_tokens, patch_scores
     from transformers import DINOv3ViTConfig, DINOv3ViTModel, SiglipVisionConfig, SiglipVisionModel
 
-    # Random weights only: verify architecture/API compatibility without a download.
-    # These are not pretrained outputs, accuracy checks, or speed benchmarks.
+    # Check model APIs and patch shapes with random weights; no download needed.
     for name in ("deit3", "dinov3", "siglip2"):
         if name == "deit3":
             model = timm.create_model("deit3_base_patch16_224", pretrained=False, num_classes=0)
@@ -64,7 +63,7 @@ def main():
     print(f"Python: {platform.python_version()}")
     for package in ("torch", "torchvision", "timm", "transformers", "scikit-learn", "huggingface-hub"):
         print(f"{package}: {importlib.metadata.version(package)}")
-    # Import the actual model classes as well as the top-level libraries.
+    # Verify that the required model classes import successfully.
     import torchvision
     import timm
     import sklearn.metrics

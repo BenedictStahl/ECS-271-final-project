@@ -9,7 +9,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 try:
-    from fit_probe import validate_splits
+    from train_frozen_head import validate_splits
 except ModuleNotFoundError as error:
     if error.name not in {"numpy", "sklearn"}:
         raise
@@ -67,7 +67,7 @@ class ProbeSplitTests(unittest.TestCase):
             root = Path(folder)
             (root / "provenance.json").write_text(json.dumps({"model": ["old", "revision"]}), encoding="utf-8")
             (root / "unused.json").write_text("{}", encoding="utf-8")
-            result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "fit_probe.py"),
+            result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "train_frozen_head.py"),
                                      "--cache", str(root), "--manifest", str(root / "unused.json"),
                                      "--output", str(root / "output")], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
@@ -93,7 +93,7 @@ class ProbeSplitTests(unittest.TestCase):
             (root / "provenance.json").write_text(json.dumps(dict(model=["toy", "revision"], pooling="mean_patch_v1",
                 transform="toy", limit=None, replacement_index="toy", supplement=None)), encoding="utf-8")
             (root / "manifest.json").write_text(json.dumps(dict(held_out_generator="heldout", splits=splits)), encoding="utf-8")
-            result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "fit_probe.py"),
+            result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts" / "train_frozen_head.py"),
                 "--cache", str(root), "--manifest", str(root / "manifest.json"), "--output", str(root / "output")], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             with (root / "output" / "head.pkl").open("rb") as handle:

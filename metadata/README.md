@@ -36,7 +36,6 @@ Get-FileHash -LiteralPath metadata/reviewed-qwen-metadata.zip -Algorithm SHA256
 The public replacement images are at:
 https://huggingface.co/datasets/joshualawson/ICBIN-COCO/tree/f5230a34c68ffa1cd99667553664786250cfdae7
 
-Image bytes in that upload have not yet been checked against every indexed
-image; extraction must preserve embedded bytes. The training code rejects any
-image whose hash differs from this index. Full metadata preparation and training
-commands are in the root README.
+Extract embedded image bytes without re-encoding. If hashes differ, confirm image
+identities and splits before updating hashes and dependent manifest/protocol
+checksums. See the root README for preparation and training commands.
